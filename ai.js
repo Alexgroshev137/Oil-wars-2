@@ -10,16 +10,16 @@
       const c = state.cells[k];
       if (c.owner !== pid || !c.army || c.army.moved) continue;
       const A = c.army.str;
-      for (const nk of OW.neighbors(state, k)) {
+      for (const nk of OW.moveRange(state, k, 3)) {
         const n = state.cells[nk];
         if (!n || n.owner === pid) continue;
         const D = OW.defenseOf(state, nk);
-        if (A < D) continue; // never make a hopeless attack (ties are acceptable trades)
+        if (A <= D) continue; // only strictly stronger armies can capture
         let score = 0;
         if (n.oil) score += 120;                       // oil is the key strategic resource
         if (n.owner === -1) score += 55;                // expand into neutral land
         else score += 75 - D * 8;                      // hunt weak enemies
-        score += (A - D) * 3 - (A === D ? 2 : 0);       // prefer efficient attacks over bare ties
+        score += (A - D) * 3;       // prefer efficient attacks over bare ties
         score += Math.random() * 6;
         if (score > bestScore) { bestScore = score; best = { from: k, to: nk }; }
       }
@@ -68,7 +68,7 @@
       const A = c.army.str;
       const curF = k in dFront ? dFront[k] : 999;
       const curO = k in dOil ? dOil[k] : 999;
-      for (const nk of OW.neighbors(state, k)) {
+      for (const nk of OW.moveRange(state, k, 3)) {
         const n = state.cells[nk];
         if (n.owner !== pid || n.tower) continue;
         if (n.army && n.army.str + A > OW.C.MAX_ARMY) continue; // cannot merge > 4
@@ -104,7 +104,7 @@
         .filter((c) => !c.tower && !c.army && isBorder(c))
         .sort((a, b) => (b.oil ? 1 : 0) - (a.oil ? 1 : 0));
       for (const c of cands) {
-        if (p.gold >= OW.C.TOWER_COST + 20) { OW.actions.buildTower(state, c.key, pid); break; }
+        if (OW.goldAt(state, pid, c.key) >= OW.C.TOWER_COST + 20) { OW.actions.buildTower(state, c.key, pid); break; }
       }
     }
 
@@ -118,11 +118,11 @@
       if (c.army) {
         if (c.army.str < OW.C.MAX_ARMY && isSafe(c)) {
           const cost = OW.costToLevel(c.army.str + 1);
-          if (p.gold >= cost + 6 && e.upkeep + 1 <= e.income) OW.actions.hire(state, c.key, pid);
+          if (OW.goldAt(state, pid, c.key) >= cost + 6 && e.upkeep + 1 <= e.income) OW.actions.hire(state, c.key, pid);
         }
       } else {
         const cost = OW.costToLevel(1);
-        if (p.gold >= cost + 8 && e.upkeep + 1 <= e.income) OW.actions.hire(state, c.key, pid);
+        if (OW.goldAt(state, pid, c.key) >= cost + 8 && e.upkeep + 1 <= e.income) OW.actions.hire(state, c.key, pid);
       }
     }
   };

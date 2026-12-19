@@ -175,8 +175,10 @@
     ctx.restore();
   }
 
-  function drawArmy(ctx, x, y, s, army, ownerColor) {
-    const r = s * 0.30;
+  function drawArmy(ctx, x, y, s, army, ownerColor, t) {
+    const bob = army.moved ? 0 : Math.sin((t || 0) / 180 + (x + y) * 0.025) * s * 0.055;
+    y += bob;
+    const r = s * 0.34;
     ctx.save();
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = ownerColor;
@@ -186,7 +188,7 @@
     ctx.stroke();
     const sprite = R.sprites[army.str];
     if (sprite && sprite.complete && sprite.naturalWidth) {
-      const iw = s * 0.78, ih = s * 0.94;
+      const iw = s * 0.94, ih = s * 1.10;
       ctx.drawImage(sprite, x-iw/2, y-ih*0.62, iw, ih);
     } else drawUnitIcon(ctx, army.str, x, y, r * 0.92);
     // strength pips under the badge
@@ -254,13 +256,13 @@
       }
       if (c.oil) drawDerrick(ctx, sp.x, sp.y, s);
       if (c.tower && owner) drawTower(ctx, sp.x, sp.y, s);
-      if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color);
+      if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color, t);
     }
 
-    // Friendly movement range (3 cells) and adjacent attack targets.
+    // Friendly movement range and reachable final-step attack targets.
     if (selArmy && sel) {
       const reachable = new Set(OW.moveRange(state, sel.key, 3));
-      for (const nk of OW.neighbors(state, sel.key)) {
+      for (const nk of reachable) {
         const n = state.cells[nk], p = OW.hex.pixel(n.q,n.r,OW.C.BASE_HEX), sp=toScreen(p.x,p.y);
         if (n.owner !== 0) {
           const pr=OW.predict(state,sel.key,nk);

@@ -95,7 +95,7 @@
     const owner = c.owner >= 0 ? state.players[c.owner] : null;
     const def = OW.defenseOf(state, key);
     let content;
-    if (c.tower) content = '🗼 <b>Оборонительная башня</b> (защищает соседние ваши провинции: +' + OW.C.TOWER_DEFENSE + ' к обороне, не складывается с силой войск)';
+    if (c.tower) content = '🗼 <b>Оборонительная башня</b> (защищает соседние ваши провинции: сила ' + OW.C.TOWER_DEFENSE + ', содержание 1 🪙/раунд)';
     else if (c.army) content = '⚔ <b>' + OW.UNITS[c.army.str].name + "</b> — сила " + c.army.str + (c.army.moved ? " (уже ходила)" : "");
     else content = "Пусто";
     body.innerHTML =
@@ -103,12 +103,13 @@
       '<div class="prow2"><span>Владелец</span><b>' + (owner ? '<span class="dot" style="background:' + owner.color + '"></span>' + esc(owner.name) : "Нейтральная территория") + "</b></div>" +
       '<div class="prow2"><span>Тип</span><b>' + (c.oil ? "🛢 Нефтяная провинция — доход " + OW.C.OIL_INCOME + " 🪙/раунд" : "Обычная провинция — доход " + OW.C.NORMAL_INCOME + " 🪙/раунд") + "</b></div>" +
       '<div class="prow2"><span>Содержимое</span><b>' + content + "</b></div>" +
-      '<div class="prow2"><span>Оборона</span><b>' + def + "</b></div>";
+      '<div class="prow2"><span>Оборона</span><b>' + def + "</b></div>" +
+      (owner && owner.id === 0 ? '<div class="prow2"><span>Казна этой связной территории</span><b>' + OW.goldAt(state, 0, key).toFixed(1) + ' 🪙</b></div>' : '');
 
     if (owner && owner.id === 0 && state.phase === "player") {
       let hintHtml = "";
       if (c.tower) {
-        hintHtml = '<p class="muted">На башне нельзя размещать войска. Башня не приносит дохода и не требует содержания.</p>';
+        hintHtml = '<p class="muted">На башне нельзя размещать войска. Башня не приносит дохода; содержание — 1 🪙/раунд.</p>';
       } else {
         if (c.army) {
           if (c.army.str >= OW.C.MAX_ARMY) {
@@ -122,7 +123,7 @@
             const b = document.createElement("button");
             b.className = "btn accent";
             b.textContent = "⬆ Усилить до «" + OW.UNITS[c.army.str + 1].name + "» — " + cost + " 🪙";
-            b.disabled = state.players[0].gold < cost;
+            b.disabled = OW.goldAt(state, 0, key) < cost;
             b.onclick = () => { const r = OW.actions.hire(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
             act.appendChild(b);
           }
@@ -131,7 +132,7 @@
           const b = document.createElement("button");
           b.className = "btn accent";
           b.textContent = "🧑 Нанять крестьянина — " + cost + " 🪙";
-          b.disabled = state.players[0].gold < cost;
+          b.disabled = OW.goldAt(state, 0, key) < cost;
           b.onclick = () => { const r = OW.actions.hire(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
           act.appendChild(b);
         }
@@ -139,12 +140,12 @@
           const b = document.createElement("button");
           b.className = "btn";
           b.textContent = "🗼 Построить башню — " + OW.C.TOWER_COST + " 🪙";
-          b.disabled = state.players[0].gold < OW.C.TOWER_COST;
+          b.disabled = OW.goldAt(state, 0, key) < OW.C.TOWER_COST;
           b.onclick = () => { const r = OW.actions.buildTower(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
           act.appendChild(b);
         }
         if (c.army && !c.army.moved) {
-          hintHtml = '<p class="muted">⚔ Кликните по соседней клетке, чтобы пойти туда или атаковать. Красный круг — цель атаки, зелёный — своя территория.</p>';
+          hintHtml = '<p class="muted">⚔ Кликните по доступной клетке: до 3 провинций по своим землям или захват чужой на конечном шаге. Красный круг — цель атаки, зелёный — своя территория.</p>';
         }
       }
       if (hintHtml) {
@@ -162,7 +163,7 @@
     const hov = state.hover && state.cells[state.hover];
     el.innerHTML = "";
     if (!sel || !hov || !sel.army || sel.owner !== 0 || sel.army.moved) return;
-    if (hov.owner === 0 ? !OW.moveRange(state, sel.key, 3).includes(hov.key) : !OW.adjacent(state, sel.key, hov.key)) return;
+    if (!OW.moveRange(state, sel.key, 3).includes(hov.key)) return;
     if (hov.owner === 0) {
       let txt;
       if (hov.tower) txt = "Сюда нельзя: на башне нельзя размещать войска";
@@ -186,10 +187,8 @@
       el.innerHTML =
         '<div class="hoverbox atk">Атака ' + esc(who) + (hov.oil ? " 🛢" : "") + ": сила <b>" + pr.A + "</b> против обороны <b>" + pr.D + "</b> → " +
         (pr.win
-          ? pr.remain > 0
-            ? '<b class="pos">ПОБЕДА</b>, останется сил: ' + pr.remain
-            : '<b class="pos">ПОБЕДА</b> (ничья), но армия будет уничтожена'
-          : '<b class="neg">ПОРАЖЕНИЕ</b> — армия погибнет') + "</div>";
+          ? '<b class="pos">ПОБЕДА</b>, сила сохранится: ' + pr.remain
+          : (pr.A === pr.D ? '<b class="neg">РАВНАЯ СИЛА</b> — захват невозможен, обе армии сохраняются' : '<b class="neg">ПОРАЖЕНИЕ</b> — оборона сильнее')) + "</div>";
       const b = document.createElement("button");
       b.className = "btn danger";
       b.textContent = "⚔ Атаковать";
@@ -226,6 +225,7 @@
   function startNewGame() {
     const s = OW.newGame();
     OW.state = s;
+    OW.syncEconomies(s); // migrate older saves to component treasuries
     overShownFor = null;
     lastLogLen = -1;
     OW.render.setState();
@@ -239,6 +239,7 @@
     const s = OW.load();
     if (!s) { toast("Сохранение не найдено"); return; }
     OW.state = s;
+    OW.syncEconomies(s); // migrate older saves to component treasuries
     overShownFor = null;
     lastLogLen = -1;
     OW.render.setState();
@@ -269,7 +270,7 @@
         if (!s || s.phase !== "player") return;
         if (!key) { s.selected = null; update(s); return; }
         const sel = s.selected ? s.cells[s.selected] : null;
-        if (sel && sel.owner === 0 && sel.army && !sel.army.moved && (OW.adjacent(s, sel.key, key) || OW.moveRange(s, sel.key, 3).includes(key))) {
+        if (sel && sel.owner === 0 && sel.army && !sel.army.moved && OW.moveRange(s, sel.key, 3).includes(key)) {
           const r = OW.actions.move(s, sel.key, key);
           if (!r.ok) { toast(r.msg); update(s); return; }
           s.selected = key;
@@ -325,6 +326,6 @@
 
     // if a save exists, preload it behind the start screen
     const saved = OW.load();
-    if (saved) { OW.state = saved; OW.render.setState(); }
+    if (saved) { OW.state = saved; OW.syncEconomies(saved); OW.render.setState(); }
   });
 })();

@@ -78,7 +78,7 @@
     NORMAL_INCOME: 1,
     OIL_INCOME: 10,
     TOWER_COST: 15,
-    TOWER_DEFENSE: 2,        // max(garrison, tower) — never summed
+    TOWER_DEFENSE: 2,        // same as a spearman; never stacks with garrison
     MAX_ARMY: 4,
     DOMINATION: 0.5,        // win by holding > 50% of ALL cells
     NEUTRAL_SHARE: 0.16,     // ~16% of map stays neutral at start
