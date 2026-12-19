@@ -338,8 +338,8 @@
       return { ok: false, msg: "Сумма сил (" + (to.army.str + a.str) + ") больше 4 — армии не могут соединиться" };
     }
 
-    // Only a valid move/attack attempt spends the source army's action.
-    a.moved = true;
+    // The action is spent only after the army actually changes position.
+    // A failed attack leaves the army in place and keeps its move available.
     if (to.owner === pid) {
       /* friendly province: move or merge */
       if (to.army) {
@@ -363,6 +363,7 @@
       const who = defP ? defP.name : "нейтралов";
       const what = to.oil ? " нефтяную провинцию" : " провинцию";
       if (A > D) {
+        a.moved = true;
         const hadTower = to.tower;
         const hadArmy = !!to.army;
         const remain = A;
