@@ -171,17 +171,23 @@
     };
   };
 
-  /* Defense of a province: max(garrison, tower protection) — tower and troops NEVER stack. */
+  /* Defense of a province: its own tower, garrison, and the strongest adjacent
+     friendly support. Tower and troops NEVER stack. A tower protects its own
+     province as well as neighboring friendly provinces. */
   OW.defenseOf = function (state, key) {
     const c = state.cells[key];
     if (!c) return 0;
     const garrison = c.army ? c.army.str : 0;
+    const ownTower = c.tower ? C().TOWER_DEFENSE : 0;
     let support = 0;
     if (c.owner >= 0) for (const nk of OW.neighbors(state, key)) {
       const nc = state.cells[nk];
-      if (nc && nc.owner === c.owner) support = Math.max(support, nc.tower ? C().TOWER_DEFENSE : (nc.army ? nc.army.str : 0));
+      if (nc && nc.owner === c.owner) {
+        const strength = nc.tower ? C().TOWER_DEFENSE : (nc.army ? nc.army.str : 0);
+        support = Math.max(support, strength);
+      }
     }
-    return Math.max(garrison, support);
+    return Math.max(garrison, ownTower, support);
   };
 
   /* Battle prediction: attacker wins iff A > D; survivors = A - D (>=1). */
