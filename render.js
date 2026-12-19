@@ -176,9 +176,9 @@
   }
 
   function drawArmy(ctx, x, y, s, army, ownerColor, t) {
-    const bob = army.moved ? 0 : Math.sin((t || 0) / 180 + (x + y) * 0.025) * s * 0.055;
+    const bob = (army.owner !== 0 || army.moved) ? 0 : Math.sin((t || 0) / 180 + (x + y) * 0.025) * s * 0.065;
     y += bob;
-    const r = s * 0.34;
+    const r = s * 0.37;
     ctx.save();
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = ownerColor;
@@ -188,7 +188,7 @@
     ctx.stroke();
     const sprite = R.sprites[army.str];
     if (sprite && sprite.complete && sprite.naturalWidth) {
-      const iw = s * 0.94, ih = s * 1.10;
+      const iw = s * 1.06, ih = s * 1.22;
       ctx.drawImage(sprite, x-iw/2, y-ih*0.62, iw, ih);
     } else drawUnitIcon(ctx, army.str, x, y, r * 0.92);
     // strength pips under the badge

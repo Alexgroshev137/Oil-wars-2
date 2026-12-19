@@ -54,24 +54,32 @@
     return OW.hex.DIRS.some((d) => d[0] === dq && d[1] === dr);
   };
 
-  /* Reachable destinations: own land up to 3 steps; enemy/neutral only as final step. */
+  /* Reachable destinations: at most 3 hex steps. The route may cross only
+     empty friendly provinces; neutral/enemy land is a destination, never a route. */
   OW.moveRange = function (state, fromKey, maxSteps) {
     const from = state.cells[fromKey];
     if (!from || !from.army) return [];
-    const pid = from.army.owner, seen = new Set([fromKey]), queue = [{ key: fromKey, d: 0 }], out = [];
-    while (queue.length) {
-      const cur = queue.shift();
-      if (cur.d >= maxSteps) continue;
-      for (const nk of OW.neighbors(state, cur.key)) {
-        if (seen.has(nk)) continue;
+    const pid = from.army.owner;
+    const distance = new Map([[fromKey, 0]]);
+    const queue = [fromKey], out = [];
+    for (let head = 0; head < queue.length; head++) {
+      const key = queue[head], d = distance.get(key);
+      if (d >= maxSteps) continue;
+      for (const nk of OW.neighbors(state, key)) {
+        if (distance.has(nk)) continue;
         const c = state.cells[nk];
+        const nd = d + 1;
         if (c.owner === pid) {
           if (c.tower) continue;
-          seen.add(nk); out.push(nk);
-          if (!c.army) queue.push({ key: nk, d: cur.d + 1 });
+          // Friendly cells may be entered/merged into, but only empty ones
+          // can be used as intermediate route cells.
+          out.push(nk);
+          distance.set(nk, nd);
+          if (!c.army) queue.push(nk);
         } else {
-          // Foreign/neutral province is reachable only as the final step.
-          seen.add(nk); out.push(nk);
+          // Capture/attack is allowed only as the final step.
+          out.push(nk);
+          distance.set(nk, nd);
         }
       }
     }
@@ -325,16 +333,20 @@
     const p = state.players[pid];
     if (!OW.moveRange(state, fromKey, 3).includes(toKey)) return { ok:false, msg:"Цель недоступна: можно пройти до 3 своих провинций или захватить чужую на конечном шаге" };
 
-    // Any attempted move consumes this army's action for the round.
+    if (to.owner === pid && to.tower) return { ok: false, msg: "На провинции с башней нельзя размещать войска" };
+    if (to.owner === pid && to.army && to.army.str + a.str > C().MAX_ARMY) {
+      return { ok: false, msg: "Сумма сил (" + (to.army.str + a.str) + ") больше 4 — армии не могут соединиться" };
+    }
+
+    // Only a valid move/attack attempt spends the source army's action.
     a.moved = true;
     if (to.owner === pid) {
       /* friendly province: move or merge */
-      if (to.tower) return { ok: false, msg: "На провинции с башней нельзя размещать войска" };
       if (to.army) {
         const sum = to.army.str + a.str;
-        if (sum > C().MAX_ARMY) return { ok: false, msg: "Сумма сил (" + sum + ") больше 4 — армии не могут соединиться" };
+        const destinationHadMoved = to.army.moved;
         to.army.str = sum;
-        to.army.moved = true;
+        to.army.moved = destinationHadMoved;
         from.army = null;
         OW.log(state, "info", p.name + ": армии соединились, сила " + sum + " («" + OW.UNITS[sum].name + "»)");
       } else {

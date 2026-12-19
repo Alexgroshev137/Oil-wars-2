@@ -270,11 +270,23 @@
         if (!s || s.phase !== "player") return;
         if (!key) { s.selected = null; update(s); return; }
         const sel = s.selected ? s.cells[s.selected] : null;
-        if (sel && sel.owner === 0 && sel.army && !sel.army.moved && OW.moveRange(s, sel.key, 3).includes(key)) {
-          const r = OW.actions.move(s, sel.key, key);
-          if (!r.ok) { toast(r.msg); update(s); return; }
-          s.selected = key;
-          update(s);
+        if (sel && sel.owner === 0 && sel.army && !sel.army.moved) {
+          // Tapping the selected unit again is a no-op, not a cancelled move.
+          if (key === sel.key) return;
+          if (OW.moveRange(s, sel.key, 3).includes(key)) {
+            const r = OW.actions.move(s, sel.key, key);
+            if (!r.ok) { toast(r.msg); update(s); return; }
+            s.selected = key;
+            update(s);
+            return;
+          }
+          // Allow selecting another friendly army, but invalid destinations
+          // must not change selection or consume the selected army's action.
+          const clicked = s.cells[key];
+          if (clicked && clicked.owner === 0 && clicked.army) {
+            s.selected = key;
+            update(s);
+          }
           return;
         }
         s.selected = key;
