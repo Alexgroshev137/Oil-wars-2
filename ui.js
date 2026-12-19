@@ -75,6 +75,7 @@
     // end turn
     els.endTurn.disabled = state.phase !== "player";
     els.endTurn.textContent = state.phase === "over" ? "Игра окончена" : "⏭ Завершить ход";
+    if (els.undo) els.undo.disabled = state.phase !== "player" || !state.undoHistory || state.undoHistory.length === 0;
 
     // game over overlay
     if (state.phase === "over" && overShownFor !== state.seed + ":" + state.round) {
@@ -254,7 +255,7 @@
     els = {
       map: $("map"), toast: $("toast"), saveNote: $("save-note"),
       roundLabel: $("round-label"), goldLabel: $("gold-label"),
-      endTurn: $("btn-end-turn"), newGame: $("btn-new"),
+      endTurn: $("btn-end-turn"), undo: $("btn-undo"), newGame: $("btn-new"),
       ecoGold: $("eco-gold"), ecoIncome: $("eco-income"), ecoUpkeep: $("eco-upkeep"),
       ecoNet: $("eco-net"), ecoProv: $("eco-prov"), ecoTowers: $("eco-towers"),
       provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
@@ -298,6 +299,15 @@
     });
 
     OW.onChange = (s) => { OW.state = s; scheduleUpdate(); };
+
+    els.undo.onclick = () => {
+      const s = OW.state;
+      if (!s || s.phase !== "player") return;
+      const r = OW.undo(s);
+      if (!r.ok) toast(r.msg);
+      else toast("Последнее действие отменено");
+      update(s);
+    };
 
     els.endTurn.onclick = () => {
       const s = OW.state;

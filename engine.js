@@ -70,7 +70,12 @@
         const c = state.cells[nk];
         const nd = d + 1;
         if (c.owner === pid) {
-          if (c.tower) continue;
+          // Friendly towers may be crossed, but never used as destinations.
+          if (c.tower) {
+            distance.set(nk, nd);
+            queue.push(nk);
+            continue;
+          }
           // Friendly armies do not block movement: they may be crossed,
           // entered (to merge), or used as intermediate route cells.
           out.push(nk);
@@ -211,7 +216,7 @@
       version: 1, seed, round: 1, phase: "player",
       R: map.R, cells: map.cells, cellList: map.cellList,
       players, selected: null, hover: null,
-      winner: null, endReason: null, log: [],
+      winner: null, endReason: null, log: [], undoHistory: [],
     };
     // shuffle which empire gets which whole territory
     // (the first generated capital sits near the map center and is naturally weaker)
@@ -284,6 +289,24 @@
 
   /* ---------------- actions ---------------- */
   OW.actions = {};
+  function recordUndo(state) {
+    if (state.phase !== "player") return;
+    if (!Array.isArray(state.undoHistory)) state.undoHistory = [];
+    const snapshot = JSON.parse(JSON.stringify(state));
+    delete snapshot.undoHistory;
+    state.undoHistory.push(snapshot);
+    if (state.undoHistory.length > 200) state.undoHistory.shift();
+  }
+  OW.undo = function(state) {
+    if (state.phase !== "player" || !state.undoHistory || !state.undoHistory.length)
+      return { ok:false, msg:"Нет действий для отмены в этом ходу" };
+    const previous = state.undoHistory.pop();
+    for (const key of Object.keys(state)) delete state[key];
+    Object.assign(state, previous);
+    OW.save(state);
+    if (typeof OW.onChange === "function") OW.onChange(state);
+    return { ok:true };
+  };
 
   /* Hire a peasant (empty own province) or upgrade existing army. pid defaults to human. */
   OW.actions.hire = function (state, key, pid) {
@@ -297,12 +320,14 @@
       if (c.army.str >= C().MAX_ARMY) return { ok: false, msg: "Армия уже максимального уровня (Рыцарь, сила 4)" };
       const cost = OW.costToLevel(c.army.str + 1);
       if (OW.goldAt(state, pid, key) < cost) return { ok: false, msg: "В казне этой территории недостаточно золота: нужно " + cost + " 🪙" };
+      recordUndo(state);
       OW.changeGoldAt(state, pid, key, -cost);
       c.army.str++;
       OW.log(state, "ok", p.name + ": армия усилена до «" + OW.UNITS[c.army.str].name + "» (сила " + c.army.str + ", −" + cost + " 🪙)");
     } else {
       const cost = OW.costToLevel(1);
       if (OW.goldAt(state, pid, key) < cost) return { ok: false, msg: "В казне этой территории недостаточно золота: нужно " + cost + " 🪙" };
+      recordUndo(state);
       OW.changeGoldAt(state, pid, key, -cost);
       c.army = { owner: pid, str: 1, moved: false };
       OW.log(state, "ok", p.name + ": нанят «Крестьянин» (−" + cost + " 🪙)");
@@ -321,6 +346,7 @@
     if (c.army) return { ok: false, msg: "Нельзя строить башню на провинции, где стоит армия" };
     const p = state.players[pid];
     if (OW.goldAt(state, pid, key) < C().TOWER_COST) return { ok: false, msg: "В казне этой территории недостаточно золота: нужно " + C().TOWER_COST + " 🪙" };
+    recordUndo(state);
     OW.changeGoldAt(state, pid, key, -C().TOWER_COST);
     c.tower = true;
     OW.log(state, "ok", p.name + ": построена оборонительная башня (−" + C().TOWER_COST + " 🪙). Она защищает соседние провинции (+" + C().TOWER_DEFENSE + " к обороне)");
@@ -344,6 +370,8 @@
       return { ok: false, msg: "Сумма сил (" + (to.army.str + a.str) + ") больше 4 — армии не могут соединиться" };
     }
 
+    // Snapshot before any successful move/merge or battle log mutation.
+    recordUndo(state);
     // The action is spent only after the army actually changes position.
     // A failed attack leaves the army in place and keeps its move available.
     if (to.owner === pid) {
@@ -436,6 +464,8 @@
 
   OW.endTurn = function (state) {
     if (state.phase !== "player") return { ok: false, msg: "Сейчас не ваш ход" };
+    // Starting the next turn permanently seals this turn's action history.
+    state.undoHistory = [];
     state.phase = "ai";
     const order = OW.shuffle(state.players.filter((p) => p.isAI && p.alive).map((p) => p.id), Math.random);
     for (const pid of order) {

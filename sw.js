@@ -1,5 +1,5 @@
 /* Oil Wars — service worker: offline-first cache for the PWA shell */
-const CACHE = "oilwars-v2.6";
+const CACHE = "oilwars-v2.7";
 const ASSETS = [
   "./",
   "./index.html",
