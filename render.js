@@ -1,0 +1,406 @@
+/* Oil Wars — canvas renderer + camera + pointer input (mouse/touch/pinch) */
+(function () {
+  const OW = globalThis.OW = globalThis.OW || {};
+  const NEUTRAL_FILL = "#3a4150";
+  const NEUTRAL_STROKE = "#242a36";
+  const OIL_FILL = "#12161f";
+  const OIL_STROKE = "#fbbf24";
+  const BG = "#0b1020";
+
+  const R = {
+    canvas: null, ctx: null, hooks: {},
+    W: 0, H: 0, dpr: 1,
+    view: { scale: 1, ox: 0, oy: 0, fitScale: 1 },
+    pointers: new Map(), pinchDist: 0, dragStart: null, dragMoved: false,
+    bounds: null, sprites: {},
+  };
+
+  function computeBounds(state) {
+    const s = OW.C.BASE_HEX;
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const k of state.cellList) {
+      const c = state.cells[k];
+      const p = OW.hex.pixel(c.q, c.r, s);
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+    return { minX, maxX, minY, maxY };
+  }
+
+  function fit() {
+    const state = OW.state;
+    if (!state || !R.W) return;
+    if (!R.bounds) R.bounds = computeBounds(state);
+    const b = R.bounds;
+    const s = OW.C.BASE_HEX;
+    const bw = (b.maxX - b.minX) + s * Math.sqrt(3) * 2;
+    const bh = (b.maxY - b.minY) + s * 2 * 2;
+    const sc = Math.min(R.W / bw, R.H / bh) * 0.96;
+    R.view.fitScale = OW.clamp(sc, 0.2, 2.5);
+    R.view.scale = R.view.fitScale;
+    R.view.ox = R.W / 2 - ((b.minX + b.maxX) / 2) * R.view.scale;
+    R.view.oy = R.H / 2 - ((b.minY + b.maxY) / 2) * R.view.scale;
+  }
+
+  function resize() {
+    const parent = R.canvas.parentElement;
+    const rect = parent.getBoundingClientRect();
+    R.W = Math.max(50, rect.width); R.H = Math.max(50, rect.height);
+    R.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    R.canvas.width = Math.round(R.W * R.dpr);
+    R.canvas.height = Math.round(R.H * R.dpr);
+    R.canvas.style.width = R.W + "px";
+    R.canvas.style.height = R.H + "px";
+    fit();
+  }
+
+  function toWorld(sx, sy) {
+    return { x: (sx - R.view.ox) / R.view.scale, y: (sy - R.view.oy) / R.view.scale };
+  }
+  function toScreen(wx, wy) {
+    return { x: wx * R.view.scale + R.view.ox, y: wy * R.view.scale + R.view.oy };
+  }
+  function hexAt(sx, sy) {
+    const state = OW.state;
+    if (!state) return null;
+    const w = toWorld(sx, sy);
+    const h = OW.hex.pixelToHex(w.x, w.y, OW.C.BASE_HEX);
+    const key = OW.hex.key(h.q, h.r);
+    return state.cells[key] ? key : null;
+  }
+
+  function zoomAt(sx, sy, factor) {
+    const v = R.view;
+    const minS = v.fitScale * 0.55, maxS = 4;
+    const ns = OW.clamp(v.scale * factor, minS, maxS);
+    const w = toWorld(sx, sy);
+    v.scale = ns;
+    v.ox = sx - w.x * ns;
+    v.oy = sy - w.y * ns;
+  }
+
+  /* ---------------- drawing ---------------- */
+  function hexPath(ctx, cx, cy, s) {
+    const pts = OW.hex.corners(cx, cy, s);
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < 6; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+  }
+
+  function drawDerrick(ctx, x, y, s) {
+    ctx.save();
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = Math.max(1.6, s * 0.07);
+    ctx.lineCap = "round";
+    const w = s * 0.34, top = y - s * 0.40, bot = y + s * 0.30;
+    ctx.beginPath();
+    ctx.moveTo(x - w, bot); ctx.lineTo(x, top); ctx.lineTo(x + w, bot);
+    ctx.moveTo(x - w * 0.55, y + s * 0.05); ctx.lineTo(x + w * 0.55, y + s * 0.05);
+    ctx.moveTo(x - w * 0.3, y - s * 0.16); ctx.lineTo(x + w * 0.3, y - s * 0.16);
+    ctx.moveTo(x - w, bot); ctx.lineTo(x + w, bot);
+    ctx.stroke();
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath(); ctx.arc(x, top, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawTower(ctx, x, y, s) {
+    ctx.save();
+    const w=s*0.25, h=s*0.48;
+    ctx.strokeStyle="#525b68"; ctx.lineWidth=Math.max(1.2,s*0.035);
+    ctx.fillStyle="#aeb6c1";
+    ctx.beginPath();
+    ctx.rect(x-w*0.76,y-h*0.52,w*1.52,h*1.1); ctx.fill(); ctx.stroke();
+    ctx.fillStyle="#c7ced7";
+    for(let i=-1;i<=1;i++){ctx.beginPath();ctx.rect(x+i*w*0.52-w*0.18,y-h*0.68,w*0.36,h*0.22);ctx.fill();ctx.stroke();}
+    ctx.fillStyle="#596575";ctx.fillRect(x-s*0.055,y+h*0.12,s*0.11,h*0.46);
+    ctx.restore();
+  }
+
+  function drawUnitIcon(ctx, str, x, y, r) {
+    ctx.save();
+    ctx.strokeStyle = "#0b1020";
+    ctx.fillStyle = "#0b1020";
+    ctx.lineWidth = Math.max(1.6, r * 0.16);
+    ctx.lineCap = "round";
+    if (str === 1) {
+      // peasant: pitchfork
+      ctx.beginPath();
+      ctx.moveTo(x, y + r * 0.7); ctx.lineTo(x, y - r * 0.1);
+      ctx.moveTo(x - r * 0.45, y - r * 0.55); ctx.lineTo(x - r * 0.45, y - r * 0.1);
+      ctx.moveTo(x, y - r * 0.75); ctx.lineTo(x, y - r * 0.1);
+      ctx.moveTo(x + r * 0.45, y - r * 0.55); ctx.lineTo(x + r * 0.45, y - r * 0.1);
+      ctx.moveTo(x - r * 0.45, y - r * 0.55); ctx.quadraticCurveTo(x, y - r * 0.85, x + r * 0.45, y - r * 0.55);
+      ctx.stroke();
+    } else if (str === 2) {
+      // spearman: spear
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.65, y + r * 0.65); ctx.lineTo(x + r * 0.35, y - r * 0.35);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + r * 0.15, y - r * 0.75);
+      ctx.lineTo(x + r * 0.75, y - r * 0.15);
+      ctx.lineTo(x + r * 0.35, y - r * 0.35);
+      ctx.closePath(); ctx.fill();
+    } else if (str === 3) {
+      // baron: crown
+      const w = r * 0.8, h = r * 0.55, yb = y + r * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(x - w, yb);
+      ctx.lineTo(x - w, y - h * 0.4);
+      ctx.lineTo(x - w * 0.5, y + r * 0.05);
+      ctx.lineTo(x, y - h);
+      ctx.lineTo(x + w * 0.5, y + r * 0.05);
+      ctx.lineTo(x + w, y - h * 0.4);
+      ctx.lineTo(x + w, yb);
+      ctx.closePath(); ctx.fill();
+    } else {
+      // knight: shield with cross
+      const w = r * 0.75, h = r * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x - w, y - h * 0.5);
+      ctx.lineTo(x + w, y - h * 0.5);
+      ctx.lineTo(x + w, y + h * 0.1);
+      ctx.quadraticCurveTo(x + w, y + h * 0.75, x, y + h * 0.85);
+      ctx.quadraticCurveTo(x - w, y + h * 0.75, x - w, y + h * 0.1);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = Math.max(1.4, r * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(x, y - h * 0.35); ctx.lineTo(x, y + h * 0.45);
+      ctx.moveTo(x - w * 0.55, y - h * 0.05); ctx.lineTo(x + w * 0.55, y - h * 0.05);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawArmy(ctx, x, y, s, army, ownerColor) {
+    const r = s * 0.30;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = ownerColor;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, s * 0.05);
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.stroke();
+    const sprite = R.sprites[army.str];
+    if (sprite && sprite.complete && sprite.naturalWidth) {
+      const iw = s * 0.78, ih = s * 0.94;
+      ctx.drawImage(sprite, x-iw/2, y-ih*0.62, iw, ih);
+    } else drawUnitIcon(ctx, army.str, x, y, r * 0.92);
+    // strength pips under the badge
+    const n = army.str;
+    const pr = Math.max(1.6, s * 0.045);
+    const gap = pr * 2.6;
+    const totalW = gap * (n - 1);
+    ctx.fillStyle = "#f8fafc";
+    for (let i = 0; i < n; i++) {
+      ctx.beginPath();
+      ctx.arc(x - totalW / 2 + i * gap, y + r + s * 0.13, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (army.moved) {
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath(); ctx.arc(x, y, r + s * 0.07, 0, Math.PI * 2);
+      ctx.strokeStyle = "#0b1020"; ctx.lineWidth = Math.max(2, s * 0.06); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    r = Math.round(r * f); g = Math.round(g * f); b = Math.round(b * f);
+    return "rgb(" + r + "," + g + "," + b + ")";
+  }
+
+  function draw(t) {
+    const ctx = R.ctx;
+    const state = OW.state;
+    ctx.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, R.W, R.H);
+    if (!state) return;
+    const s = OW.C.BASE_HEX * R.view.scale;
+    const sel = state.selected ? state.cells[state.selected] : null;
+    const selArmy = sel && sel.owner === 0 && sel.army && !sel.army.moved ? sel.army : null;
+
+    for (const k of state.cellList) {
+      const c = state.cells[k];
+      const p = OW.hex.pixel(c.q, c.r, OW.C.BASE_HEX);
+      const sp = toScreen(p.x, p.y);
+      const owner = c.owner >= 0 ? state.players[c.owner] : null;
+      // fill
+      hexPath(ctx, sp.x, sp.y, s * 0.96);
+      if (c.oil) ctx.fillStyle = OIL_FILL;
+      else if (owner) ctx.fillStyle = shade(owner.color, 0.55);
+      else ctx.fillStyle = NEUTRAL_FILL;
+      ctx.fill();
+      // stroke
+      hexPath(ctx, sp.x, sp.y, s * 0.96);
+      if (c.oil) { ctx.strokeStyle = OIL_STROKE; ctx.lineWidth = Math.max(1.6, s * 0.06); }
+      else { ctx.strokeStyle = owner ? shade(owner.color, 0.9) : NEUTRAL_STROKE; ctx.lineWidth = Math.max(1, s * 0.03); }
+      ctx.stroke();
+      // owner inner tint ring for oil provinces so ownership is visible
+      if (c.oil && owner) {
+        hexPath(ctx, sp.x, sp.y, s * 0.80);
+        ctx.strokeStyle = owner.color;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = Math.max(1.4, s * 0.05);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (c.oil) drawDerrick(ctx, sp.x, sp.y, s);
+      if (c.tower && owner) drawTower(ctx, sp.x, sp.y, s);
+      if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color);
+    }
+
+    // Friendly movement range (3 cells) and adjacent attack targets.
+    if (selArmy && sel) {
+      const reachable = new Set(OW.moveRange(state, sel.key, 3));
+      for (const nk of OW.neighbors(state, sel.key)) {
+        const n = state.cells[nk], p = OW.hex.pixel(n.q,n.r,OW.C.BASE_HEX), sp=toScreen(p.x,p.y);
+        if (n.owner !== 0) {
+          const pr=OW.predict(state,sel.key,nk);
+          ctx.beginPath();ctx.arc(sp.x,sp.y,s*0.42,0,Math.PI*2);
+          ctx.strokeStyle=pr.win?"#f87171":"#7f1d1d";ctx.lineWidth=Math.max(2,s*0.07);ctx.stroke();
+        }
+      }
+      for (const nk of reachable) {
+        const n=state.cells[nk], p=OW.hex.pixel(n.q,n.r,OW.C.BASE_HEX), sp=toScreen(p.x,p.y);
+        ctx.beginPath();ctx.arc(sp.x,sp.y,s*0.37,0,Math.PI*2);
+        ctx.strokeStyle="#4ade80";ctx.globalAlpha=0.9;ctx.lineWidth=Math.max(2,s*0.07);ctx.stroke();ctx.globalAlpha=1;
+      }
+    }
+
+    // hover
+    if (state.hover && state.cells[state.hover]) {
+      const c = state.cells[state.hover];
+      const p = OW.hex.pixel(c.q, c.r, OW.C.BASE_HEX);
+      const sp = toScreen(p.x, p.y);
+      hexPath(ctx, sp.x, sp.y, s * 0.96);
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.lineWidth = Math.max(1.4, s * 0.04);
+      ctx.stroke();
+    }
+
+    // selection pulse
+    if (sel) {
+      const p = OW.hex.pixel(sel.q, sel.r, OW.C.BASE_HEX);
+      const sp = toScreen(p.x, p.y);
+      const pulse = 0.65 + 0.35 * Math.sin(t / 240);
+      hexPath(ctx, sp.x, sp.y, s * 1.02);
+      ctx.strokeStyle = "rgba(255,255,255," + pulse.toFixed(3) + ")";
+      ctx.lineWidth = Math.max(2.5, s * 0.09);
+      ctx.shadowColor = "#ffffff";
+      ctx.shadowBlur = 12 * pulse;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function loop(t) {
+    draw(t || 0);
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- input ---------------- */
+  function bind() {
+    const cv = R.canvas;
+    cv.style.touchAction = "none";
+    cv.addEventListener("pointerdown", (e) => {
+      cv.setPointerCapture(e.pointerId);
+      const r = cv.getBoundingClientRect();
+      R.pointers.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top });
+      if (R.pointers.size === 2) {
+        const pts = [...R.pointers.values()];
+        R.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
+      if (R.pointers.size === 1) {
+        R.dragStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+        R.dragMoved = false;
+      }
+    });
+    cv.addEventListener("pointermove", (e) => {
+      if (!R.pointers.has(e.pointerId)) {
+        // hover (mouse only)
+        if (e.pointerType === "mouse") {
+          const r = cv.getBoundingClientRect();
+          const key = hexAt(e.clientX - r.left, e.clientY - r.top);
+          if (OW.state && key !== OW.state.hover) {
+            OW.state.hover = key;
+            if (R.hooks.onCellHover) R.hooks.onCellHover(key);
+          }
+        }
+        return;
+      }
+      const r = cv.getBoundingClientRect();
+      const prev = R.pointers.get(e.pointerId);
+      const cur = { x: e.clientX - r.left, y: e.clientY - r.top };
+      R.pointers.set(e.pointerId, cur);
+      if (R.pointers.size === 1) {
+        const dx = cur.x - prev.x, dy = cur.y - prev.y;
+        if (R.dragStart && Math.hypot(cur.x - R.dragStart.x, cur.y - R.dragStart.y) > 7) R.dragMoved = true;
+        if (R.dragMoved) {
+          R.view.ox += dx;
+          R.view.oy += dy;
+        }
+      } else if (R.pointers.size === 2) {
+        const pts = [...R.pointers.values()];
+        const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (R.pinchDist > 0 && d > 0) {
+          const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+          zoomAt(mx, my, d / R.pinchDist);
+          R.dragMoved = true;
+        }
+        R.pinchDist = d;
+      }
+    });
+    const up = (e) => {
+      const wasSingle = R.pointers.size === 1;
+      const wasMoved = R.dragMoved;
+      R.pointers.delete(e.pointerId);
+      if (R.pointers.size < 2) R.pinchDist = 0;
+      if (wasSingle && !wasMoved && e.type === "pointerup") {
+        const r = cv.getBoundingClientRect();
+        const key = hexAt(e.clientX - r.left, e.clientY - r.top);
+        if (R.hooks.onCellClick) R.hooks.onCellClick(key);
+      }
+      if (R.pointers.size === 0) R.dragStart = null;
+    };
+    cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", up);
+    cv.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+    }, { passive: false });
+    cv.addEventListener("pointerleave", () => {
+      if (OW.state && OW.state.hover) { OW.state.hover = null; if (R.hooks.onCellHover) R.hooks.onCellHover(null); }
+    });
+  }
+
+  OW.render = {
+    init(canvas, hooks) {
+      R.canvas = canvas;
+      R.ctx = canvas.getContext("2d");
+      if (typeof Image !== "undefined") ["peasant","spearman","knight","paladin"].forEach((name,i)=>{ const im=new Image(); im.src="./"+name+".png"; R.sprites[i+1]=im; });
+      R.hooks = hooks || {};
+      bind();
+      resize();
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(() => resize()).observe(canvas.parentElement);
+      } else {
+        window.addEventListener("resize", resize);
+      }
+      window.addEventListener("orientationchange", () => setTimeout(resize, 200));
+      requestAnimationFrame(loop);
+    },
+    resize,
+    fit,
+    setState() { R.bounds = null; fit(); },
+    hexAt,
+  };
+})();

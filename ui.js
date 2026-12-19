@@ -1,0 +1,330 @@
+/* Oil Wars — UI: panels, overlays, input wiring, boot, PWA registration */
+(function () {
+  const OW = globalThis.OW = globalThis.OW || {};
+  const $ = (id) => document.getElementById(id);
+  let els = {};
+  let updateScheduled = false;
+  let overShownFor = null;
+  let lastLogLen = -1;
+
+  function toast(msg, ms) {
+    const t = els.toast;
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._h);
+    toast._h = setTimeout(() => t.classList.remove("show"), ms || 2200);
+  }
+
+  function scheduleUpdate() {
+    if (updateScheduled) return;
+    updateScheduled = true;
+    requestAnimationFrame(() => {
+      updateScheduled = false;
+      if (OW.state) update(OW.state);
+    });
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  /* ---------------- panels ---------------- */
+  function update(state) {
+    const p0 = state.players[0];
+    els.roundLabel.textContent = "Раунд " + state.round;
+    els.goldLabel.textContent = p0.gold + " 🪙";
+    els.saveNote.textContent = "Автосохранение ✓";
+
+    // economy
+    const e = OW.economyOf(state, 0);
+    const pc = OW.countProvinces(state, 0);
+    els.ecoGold.textContent = p0.gold + " 🪙";
+    els.ecoIncome.textContent = "+" + e.income + " 🪙  (" + e.normal + " обычных ×1 + " + e.oil + " нефтяных ×10)";
+    els.ecoUpkeep.textContent = "−" + e.upkeep + " 🪙  (содержание войск)";
+    const net = e.income - e.upkeep;
+    els.ecoNet.textContent = (net >= 0 ? "+" : "") + net + " 🪙";
+    els.ecoNet.className = "val " + (net >= 0 ? "pos" : "neg");
+    els.ecoProv.textContent = pc.total + " всего: " + (pc.total - pc.oil) + " обычных, " + pc.oil + " 🛢 нефтяных";
+    els.ecoTowers.textContent = pc.towers + " 🗼";
+
+    // players
+    const rows = state.players.slice().sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : (b.provinces || 0) - (a.provinces || 0)));
+    els.playersList.innerHTML = rows.map((p) => {
+      const prov = OW.countProvinces(state, p.id);
+      const status = p.alive ? (p.isAI ? "🤖" : "🧑") : "💀 уничтожена";
+      const cls = p.alive ? "" : "dead";
+      return '<div class="prow ' + cls + '">' +
+        '<span class="dot" style="background:' + p.color + '"></span>' +
+        '<span class="pname">' + esc(p.name) + (p.id === 0 ? " (вы)" : "") + "</span>" +
+        '<span class="pstat">' + p.gold + "🪙</span>" +
+        '<span class="pstat">' + prov.total + "🗺" + (prov.oil ? " 🛢" + prov.oil : "") + "</span>" +
+        '<span class="pstat">⚔' + prov.armyPower + "</span>" +
+        '<span class="pstat">' + status + "</span></div>";
+    }).join("");
+
+    // goals
+    const total = state.cellList.length;
+    const mine = pc.total;
+    const pct = ((mine / total) * 100).toFixed(1);
+    els.goalsProgress.innerHTML =
+      'Ваши провинции: <b>' + mine + " / " + total + " (" + pct + "%)</b> — победа при &gt;50% карты<br>" +
+      'Соперники живы: <b>' + state.players.slice(1).filter((p) => p.alive).length + " / 7</b> — победа при уничтожении всех";
+
+    renderProvince(state);
+    renderHover(state);
+    renderLog(state);
+
+    // end turn
+    els.endTurn.disabled = state.phase !== "player";
+    els.endTurn.textContent = state.phase === "over" ? "Игра окончена" : "⏭ Завершить ход";
+
+    // game over overlay
+    if (state.phase === "over" && overShownFor !== state.seed + ":" + state.round) {
+      overShownFor = state.seed + ":" + state.round;
+      showOver(state);
+    }
+  }
+
+  function renderProvince(state) {
+    const body = els.provBody, act = els.provActions;
+    act.innerHTML = "";
+    const key = state.selected;
+    if (!key || !state.cells[key]) {
+      body.innerHTML = '<p class="muted">Кликните по любой провинции на карте — здесь появится подробная информация. Если выбрана ваша армия, клик по соседней клетке — это ход или атака.</p>';
+      return;
+    }
+    const c = state.cells[key];
+    const owner = c.owner >= 0 ? state.players[c.owner] : null;
+    const def = OW.defenseOf(state, key);
+    let content;
+    if (c.tower) content = '🗼 <b>Оборонительная башня</b> (защищает соседние ваши провинции: +' + OW.C.TOWER_DEFENSE + ' к обороне, не складывается с силой войск)';
+    else if (c.army) content = '⚔ <b>' + OW.UNITS[c.army.str].name + "</b> — сила " + c.army.str + (c.army.moved ? " (уже ходила)" : "");
+    else content = "Пусто";
+    body.innerHTML =
+      '<div class="prow2"><span>Координаты</span><b>гекс (' + c.q + "; " + c.r + ")</b></div>" +
+      '<div class="prow2"><span>Владелец</span><b>' + (owner ? '<span class="dot" style="background:' + owner.color + '"></span>' + esc(owner.name) : "Нейтральная территория") + "</b></div>" +
+      '<div class="prow2"><span>Тип</span><b>' + (c.oil ? "🛢 Нефтяная провинция — доход " + OW.C.OIL_INCOME + " 🪙/раунд" : "Обычная провинция — доход " + OW.C.NORMAL_INCOME + " 🪙/раунд") + "</b></div>" +
+      '<div class="prow2"><span>Содержимое</span><b>' + content + "</b></div>" +
+      '<div class="prow2"><span>Оборона</span><b>' + def + "</b></div>";
+
+    if (owner && owner.id === 0 && state.phase === "player") {
+      let hintHtml = "";
+      if (c.tower) {
+        hintHtml = '<p class="muted">На башне нельзя размещать войска. Башня не приносит дохода и не требует содержания.</p>';
+      } else {
+        if (c.army) {
+          if (c.army.str >= OW.C.MAX_ARMY) {
+            const b = document.createElement("button");
+            b.className = "btn";
+            b.textContent = "Максимум — «Паладин» (сила 4)";
+            b.disabled = true;
+            act.appendChild(b);
+          } else {
+            const cost = OW.costToLevel(c.army.str + 1);
+            const b = document.createElement("button");
+            b.className = "btn accent";
+            b.textContent = "⬆ Усилить до «" + OW.UNITS[c.army.str + 1].name + "» — " + cost + " 🪙";
+            b.disabled = state.players[0].gold < cost;
+            b.onclick = () => { const r = OW.actions.hire(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
+            act.appendChild(b);
+          }
+        } else {
+          const cost = OW.costToLevel(1);
+          const b = document.createElement("button");
+          b.className = "btn accent";
+          b.textContent = "🧑 Нанять крестьянина — " + cost + " 🪙";
+          b.disabled = state.players[0].gold < cost;
+          b.onclick = () => { const r = OW.actions.hire(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
+          act.appendChild(b);
+        }
+        if (!c.tower && !c.army) {
+          const b = document.createElement("button");
+          b.className = "btn";
+          b.textContent = "🗼 Построить башню — " + OW.C.TOWER_COST + " 🪙";
+          b.disabled = state.players[0].gold < OW.C.TOWER_COST;
+          b.onclick = () => { const r = OW.actions.buildTower(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
+          act.appendChild(b);
+        }
+        if (c.army && !c.army.moved) {
+          hintHtml = '<p class="muted">⚔ Кликните по соседней клетке, чтобы пойти туда или атаковать. Красный круг — цель атаки, зелёный — своя территория.</p>';
+        }
+      }
+      if (hintHtml) {
+        const p = document.createElement("p");
+        p.className = "muted";
+        p.innerHTML = hintHtml;
+        act.appendChild(p);
+      }
+    }
+  }
+
+  function renderHover(state) {
+    const el = els.provHover;
+    const sel = state.selected && state.cells[state.selected];
+    const hov = state.hover && state.cells[state.hover];
+    el.innerHTML = "";
+    if (!sel || !hov || !sel.army || sel.owner !== 0 || sel.army.moved) return;
+    if (hov.owner === 0 ? !OW.moveRange(state, sel.key, 3).includes(hov.key) : !OW.adjacent(state, sel.key, hov.key)) return;
+    if (hov.owner === 0) {
+      let txt;
+      if (hov.tower) txt = "Сюда нельзя: на башне нельзя размещать войска";
+      else if (hov.army) {
+        const sum = hov.army.str + sel.army.str;
+        txt = sum <= OW.C.MAX_ARMY
+          ? "Соединить армии: сила " + hov.army.str + " + " + sel.army.str + " = " + sum
+          : "Нельзя соединить: сумма сил " + sum + " > 4";
+      } else txt = "Переместить армию «" + OW.UNITS[sel.army.str].name + "» сюда";
+      el.innerHTML = '<div class="hoverbox move">' + esc(txt) + '</div>';
+      if (hov.owner === 0 && !hov.tower && !(hov.army && hov.army.str + sel.army.str > OW.C.MAX_ARMY)) {
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.textContent = "➜ Переместить сюда";
+        b.onclick = () => { const r = OW.actions.move(state, sel.key, hov.key); if (!r.ok) toast(r.msg); else state.selected = hov.key; scheduleUpdate(); };
+        el.appendChild(b);
+      }
+    } else {
+      const pr = OW.predict(state, sel.key, hov.key);
+      const who = hov.owner >= 0 ? state.players[hov.owner].name : "нейтральную провинцию";
+      el.innerHTML =
+        '<div class="hoverbox atk">Атака ' + esc(who) + (hov.oil ? " 🛢" : "") + ": сила <b>" + pr.A + "</b> против обороны <b>" + pr.D + "</b> → " +
+        (pr.win
+          ? pr.remain > 0
+            ? '<b class="pos">ПОБЕДА</b>, останется сил: ' + pr.remain
+            : '<b class="pos">ПОБЕДА</b> (ничья), но армия будет уничтожена'
+          : '<b class="neg">ПОРАЖЕНИЕ</b> — армия погибнет') + "</div>";
+      const b = document.createElement("button");
+      b.className = "btn danger";
+      b.textContent = "⚔ Атаковать";
+      b.onclick = () => { const r = OW.actions.move(state, sel.key, hov.key); if (!r.ok) toast(r.msg); else state.selected = hov.key; scheduleUpdate(); };
+      el.appendChild(b);
+    }
+  }
+
+  function renderLog(state) {
+    if (state.log.length === lastLogLen) return;
+    lastLogLen = state.log.length;
+    els.logList.innerHTML = state.log.slice(0, 60).map((l) =>
+      '<div class="logitem ' + l.type + '"><span class="lr">[' + l.round + "]</span> " + esc(l.text) + "</div>"
+    ).join("");
+  }
+
+  /* ---------------- overlays ---------------- */
+  function showOver(state) {
+    const win = state.winner === 0;
+    els.overTitle.textContent = win ? "🏆 ПОБЕДА!" : "💀 ПОРАЖЕНИЕ";
+    els.overTitle.className = win ? "win" : "lose";
+    const pc = OW.countProvinces(state, 0);
+    const reason = state.endReason === "domination"
+      ? "Вы контролируете больше половины карты."
+      : state.endReason === "elimination"
+        ? "Все соперники уничтожены."
+        : "Вы потеряли все свои провинции.";
+    els.overText.textContent = reason;
+    els.overStats.innerHTML =
+      "Раундов: <b>" + state.round + "</b> · Ваши провинции: <b>" + pc.total + "</b> (нефтяных: <b>" + pc.oil + "</b>) · Золото: <b>" + state.players[0].gold + "</b>";
+    els.overOverlay.classList.add("show");
+  }
+
+  function startNewGame() {
+    const s = OW.newGame();
+    OW.state = s;
+    overShownFor = null;
+    lastLogLen = -1;
+    OW.render.setState();
+    els.startOverlay.classList.remove("show");
+    els.overOverlay.classList.remove("show");
+    update(s);
+    toast("Новая партия началась! Раунд 1");
+  }
+
+  function continueGame() {
+    const s = OW.load();
+    if (!s) { toast("Сохранение не найдено"); return; }
+    OW.state = s;
+    overShownFor = null;
+    lastLogLen = -1;
+    OW.render.setState();
+    els.startOverlay.classList.remove("show");
+    els.overOverlay.classList.remove("show");
+    update(s);
+    toast("Партия загружена. Раунд " + s.round);
+  }
+
+  /* ---------------- boot ---------------- */
+  window.addEventListener("DOMContentLoaded", () => {
+    els = {
+      map: $("map"), toast: $("toast"), saveNote: $("save-note"),
+      roundLabel: $("round-label"), goldLabel: $("gold-label"),
+      endTurn: $("btn-end-turn"), newGame: $("btn-new"),
+      ecoGold: $("eco-gold"), ecoIncome: $("eco-income"), ecoUpkeep: $("eco-upkeep"),
+      ecoNet: $("eco-net"), ecoProv: $("eco-prov"), ecoTowers: $("eco-towers"),
+      provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
+      playersList: $("players-list"), goalsProgress: $("goals-progress"), logList: $("log-list"),
+      startOverlay: $("start-overlay"), btnContinue: $("btn-continue"), btnNewGame: $("btn-new-game"),
+      overOverlay: $("over-overlay"), overTitle: $("over-title"), overText: $("over-text"),
+      overStats: $("over-stats"), btnAgain: $("btn-again"),
+    };
+
+    OW.render.init(els.map, {
+      onCellClick(key) {
+        const s = OW.state;
+        if (!s || s.phase !== "player") return;
+        if (!key) { s.selected = null; update(s); return; }
+        const sel = s.selected ? s.cells[s.selected] : null;
+        if (sel && sel.owner === 0 && sel.army && !sel.army.moved && (OW.adjacent(s, sel.key, key) || OW.moveRange(s, sel.key, 3).includes(key))) {
+          const r = OW.actions.move(s, sel.key, key);
+          if (!r.ok) { toast(r.msg); update(s); return; }
+          s.selected = key;
+          update(s);
+          return;
+        }
+        s.selected = key;
+        update(s);
+      },
+      onCellHover(key) {
+        if (!OW.state) return;
+        OW.state.hover = key;
+        renderHover(OW.state);
+      },
+    });
+
+    OW.onChange = (s) => { OW.state = s; scheduleUpdate(); };
+
+    els.endTurn.onclick = () => {
+      const s = OW.state;
+      if (!s || s.phase !== "player") return;
+      els.endTurn.disabled = true;
+      toast("Противники делают ходы…", 1200);
+      setTimeout(() => {
+        OW.endTurn(s);
+        els.endTurn.disabled = s.phase !== "player";
+        update(s);
+      }, 450);
+    };
+
+    els.newGame.onclick = () => {
+      if (OW.hasSave() && OW.state && OW.state.phase !== "over" && !confirm("Начать новую партию? Текущее сохранение будет заменено.")) return;
+      startNewGame();
+    };
+    els.btnNewGame.onclick = () => {
+      if (OW.hasSave() && !confirm("Начать новую партию? Текущее сохранение будет заменено.")) return;
+      startNewGame();
+    };
+    els.btnContinue.onclick = continueGame;
+    els.btnAgain.onclick = () => {
+      if (OW.hasSave() && !confirm("Начать новую партию? Текущее сохранение будет заменено.")) return;
+      startNewGame();
+    };
+
+    if (OW.hasSave()) els.btnContinue.disabled = false;
+
+    // PWA service worker
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    // if a save exists, preload it behind the start screen
+    const saved = OW.load();
+    if (saved) { OW.state = saved; OW.render.setState(); }
+  });
+})();
