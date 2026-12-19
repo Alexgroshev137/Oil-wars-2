@@ -71,11 +71,11 @@
         const nd = d + 1;
         if (c.owner === pid) {
           if (c.tower) continue;
-          // Friendly cells may be entered/merged into, but only empty ones
-          // can be used as intermediate route cells.
+          // Friendly armies do not block movement: they may be crossed,
+          // entered (to merge), or used as intermediate route cells.
           out.push(nk);
           distance.set(nk, nd);
-          if (!c.army) queue.push(nk);
+          queue.push(nk);
         } else {
           // Capture/attack is allowed only as the final step.
           out.push(nk);
