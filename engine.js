@@ -82,11 +82,11 @@
           distance.set(nk, nd);
           queue.push(nk);
         } else {
-          // Hostile/neutral cells are reachable only as final destinations.
-          // Never enqueue them: a weaker army must not be shown routes through
-          // an enemy cell it cannot actually pass or capture.
-          out.push(nk);
-          distance.set(nk, nd);
+          // Hostile/neutral cells are final destinations only, and only when
+          // the moving army can defeat the complete province defense (A > D).
+          // Never enqueue hostile cells: they cannot be used as route segments.
+          if (from.army.str > OW.defenseOf(state, nk)) out.push(nk);
+          distance.set(nk, nd); // seen, but deliberately not queued
         }
       }
     }
