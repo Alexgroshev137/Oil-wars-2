@@ -111,7 +111,7 @@
   }
 
   function placeOil(rand, cells, cellList, capitals) {
-    const oilTarget = 10 + Math.floor(rand() * 4); // 10..13 oil provinces
+    const oilTarget = Math.round((10 + Math.floor(rand() * 4)) * 1.15); // about 15% more oil provinces
     const placed = [];
     const cand = OW.shuffle(cellList.slice(), rand);
     for (const k of cand) {

@@ -6,6 +6,7 @@
   let updateScheduled = false;
   let overShownFor = null;
   let lastLogLen = -1;
+  let deployMode = null;
 
   function toast(msg, ms) {
     const t = els.toast;
@@ -109,52 +110,9 @@
 
     if (owner && owner.id === 0 && state.phase === "player") {
       let hintHtml = "";
-      if (c.tower) {
-        hintHtml = '<p class="muted">На башне нельзя размещать войска. Башня не приносит дохода; содержание — 1 🪙/раунд.</p>';
-      } else {
-        if (c.army) {
-          if (c.army.str >= OW.C.MAX_ARMY) {
-            const b = document.createElement("button");
-            b.className = "btn";
-            b.textContent = "Максимум — «Паладин» (сила 4)";
-            b.disabled = true;
-            act.appendChild(b);
-          } else {
-            const cost = OW.costToLevel(c.army.str + 1);
-            const b = document.createElement("button");
-            b.className = "btn accent";
-            b.textContent = "⬆ Усилить до «" + OW.UNITS[c.army.str + 1].name + "» — " + cost + " 🪙";
-            b.disabled = OW.goldAt(state, 0, key) < cost;
-            b.onclick = () => { const r = OW.actions.hire(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
-            act.appendChild(b);
-          }
-        } else {
-          const cost = OW.costToLevel(1);
-          const b = document.createElement("button");
-          b.className = "btn accent";
-          b.textContent = "🧑 Нанять крестьянина — " + cost + " 🪙";
-          b.disabled = OW.goldAt(state, 0, key) < cost;
-          b.onclick = () => { const r = OW.actions.hire(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
-          act.appendChild(b);
-        }
-        if (!c.tower && !c.army) {
-          const b = document.createElement("button");
-          b.className = "btn";
-          b.textContent = "🗼 Построить башню — " + OW.C.TOWER_COST + " 🪙";
-          b.disabled = OW.goldAt(state, 0, key) < OW.C.TOWER_COST;
-          b.onclick = () => { const r = OW.actions.buildTower(state, key, 0); if (!r.ok) toast(r.msg); scheduleUpdate(); };
-          act.appendChild(b);
-        }
-        if (c.army && !c.army.moved) {
-          hintHtml = '<p class="muted">⚔ Кликните по доступной клетке: до 3 провинций по своим землям или захват чужой на конечном шаге. Красный круг — цель атаки, зелёный — своя территория.</p>';
-        }
-      }
-      if (hintHtml) {
-        const p = document.createElement("p");
-        p.className = "muted";
-        p.innerHTML = hintHtml;
-        act.appendChild(p);
-      }
+      if (c.tower) hintHtml = '<p class="muted">На башне нельзя размещать войска. Башня не приносит дохода; содержание — 1 🪙/раунд.</p>';
+      else if (c.army && !c.army.moved) hintHtml = '<p class="muted">Выберите армию и нажмите на доступную клетку для перемещения или атаки. Для найма используйте панель над картой.</p>';
+      if (hintHtml) { const p = document.createElement("p"); p.className = "muted"; p.innerHTML = hintHtml; act.appendChild(p); }
     }
   }
 
@@ -224,6 +182,7 @@
   }
 
   function startNewGame() {
+    deployMode = null;
     const s = OW.newGame();
     OW.state = s;
     OW.syncEconomies(s); // migrate older saves to component treasuries
@@ -237,6 +196,7 @@
   }
 
   function continueGame() {
+    deployMode = null;
     const s = OW.load();
     if (!s) { toast("Сохранение не найдено"); return; }
     OW.state = s;
@@ -256,6 +216,7 @@
       map: $("map"), toast: $("toast"), saveNote: $("save-note"),
       roundLabel: $("round-label"), goldLabel: $("gold-label"),
       endTurn: $("btn-end-turn"), undo: $("btn-undo"), newGame: $("btn-new"),
+      deployToolbar: $("deploy-toolbar"), deployHint: $("deploy-hint"),
       ecoGold: $("eco-gold"), ecoIncome: $("eco-income"), ecoUpkeep: $("eco-upkeep"),
       ecoNet: $("eco-net"), ecoProv: $("eco-prov"), ecoTowers: $("eco-towers"),
       provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
@@ -265,11 +226,31 @@
       overStats: $("over-stats"), btnAgain: $("btn-again"),
     };
 
+    els.deployToolbar.querySelectorAll("[data-deploy]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!OW.state || OW.state.phase !== "player") return;
+        deployMode = btn.dataset.deploy === "tower" ? "tower" : Number(btn.dataset.deploy);
+        els.deployToolbar.querySelectorAll(".deploy-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        const labels = {1:"крестьянина",2:"копейщика",3:"рыцаря",4:"паладина",tower:"башню"};
+        els.deployHint.textContent = "Выбрано: " + labels[deployMode] + ". Нажмите на свою провинцию для размещения.";
+      });
+    });
+
     OW.render.init(els.map, {
       onCellClick(key) {
         const s = OW.state;
         if (!s || s.phase !== "player") return;
         if (!key) { s.selected = null; update(s); return; }
+        if (deployMode !== null) {
+          const r = deployMode === "tower" ? OW.actions.buildTower(s, key, 0) : OW.actions.deployUnit(s, key, 0, deployMode);
+          if (!r.ok) toast(r.msg); else toast("Действие выполнено");
+          deployMode = null;
+          els.deployToolbar.querySelectorAll(".deploy-btn").forEach((b) => b.classList.remove("active"));
+          els.deployHint.textContent = "Выберите тип войска или башню, затем нажмите на свою провинцию";
+          s.selected = key;
+          update(s);
+          return;
+        }
         const sel = s.selected ? s.cells[s.selected] : null;
         if (sel && sel.owner === 0 && sel.army && !sel.army.moved) {
           // Tapping the selected unit again cancels selection.

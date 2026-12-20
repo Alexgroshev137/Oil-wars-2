@@ -13,13 +13,13 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=2.7" />
+  <link rel="stylesheet" href="./style.css?v=2.9" />
 </head>
 <body>
   <div id="app">
     <header id="topbar">
       <div class="brand">🛢 <span>Oil&nbsp;Wars</span></div>
-      <span class="chip version-chip" aria-label="Версия игры">v2.7</span>
+      <span class="chip version-chip" aria-label="Версия игры">v2.9</span>
       <div class="top-stats">
         <span id="round-label" class="chip">Раунд 1</span>
         <span id="gold-label" class="chip gold">20 🪙</span>
@@ -31,6 +31,14 @@
         <button id="btn-end-turn" class="btn primary">⏭ Завершить ход</button>
       </div>
     </header>
+    <nav id="deploy-toolbar" aria-label="Заказ войск и строительство башен">
+      <button class="deploy-btn" data-deploy="1" title="Заказать крестьянина"><img src="./peasant.png" alt="Крестьянин"></button>
+      <button class="deploy-btn" data-deploy="2" title="Заказать копейщика"><img src="./spearman.png" alt="Копейщик"></button>
+      <button class="deploy-btn" data-deploy="3" title="Заказать рыцаря"><img src="./knight.png" alt="Рыцарь"></button>
+      <button class="deploy-btn" data-deploy="4" title="Заказать паладина"><img src="./paladin.png" alt="Паладин"></button>
+      <button class="deploy-btn tower-deploy" data-deploy="tower" title="Построить башню"><img src="./tower.svg" alt="Башня"></button>
+      <span id="deploy-hint">Выберите тип войска или башню, затем нажмите на свою провинцию</span>
+    </nav>
 
     <main id="main">
       <div id="map-wrap">
@@ -81,7 +89,7 @@
       <div class="logo">🛢</div>
       <h1>Oil Wars</h1>
       <p class="sub">Hex Strategy · пошаговая стратегия</p>
-      <p class="version-start">Версия игры: <b>2.7</b></p>
+      <p class="version-start">Версия игры: <b>2.9</b></p>
       <p class="desc">8 держав борются за гексагональную карту. Нефтяные провинции приносят <b>10 🪙</b> за раунд — в 10 раз больше обычных! Захватывайте нейтральные земли, стройте башни (15 🪙) и уничтожьте всех соперников или захватите больше половины карты.</p>
       <div class="btn-col">
         <button id="btn-new-game" class="btn primary big">▶ Новая партия</button>
@@ -113,11 +121,11 @@
     </div>
   </div>
 
-  <script src="./util.js?v=2.7"></script>
-  <script src="./mapgen.js?v=2.7"></script>
-  <script src="./engine.js?v=2.7"></script>
-  <script src="./ai.js?v=2.7"></script>
-  <script src="./render.js?v=2.7"></script>
-  <script src="./ui.js?v=2.7"></script>
+  <script src="./util.js?v=2.9"></script>
+  <script src="./mapgen.js?v=2.9"></script>
+  <script src="./engine.js?v=2.9"></script>
+  <script src="./ai.js?v=2.9"></script>
+  <script src="./render.js?v=2.9"></script>
+  <script src="./ui.js?v=2.9"></script>
 </body>
 </html>

@@ -336,6 +336,32 @@
     return { ok: true };
   };
 
+  /* Deploy a purchased unit on any own province; merge if combined strength <= 4. */
+  OW.actions.deployUnit = function (state, key, pid, strength) {
+    if (pid == null) pid = 0;
+    const c = state.cells[key];
+    if (!c) return { ok:false, msg:"Нет такой провинции" };
+    if (c.owner !== pid) return { ok:false, msg:"Это не ваша провинция" };
+    if (c.tower) return { ok:false, msg:"На провинции с башней нельзя размещать войска" };
+    if (!Number.isInteger(strength) || strength < 1 || strength > C().MAX_ARMY) return { ok:false, msg:"Неизвестный тип войска" };
+    const total = strength + (c.army ? c.army.str : 0);
+    if (total > C().MAX_ARMY) return { ok:false, msg:"Суммарная сила превысит 4" };
+    const cost = OW.costToLevel(strength);
+    if (OW.goldAt(state, pid, key) < cost) return { ok:false, msg:"В казне этой территории недостаточно золота: нужно " + cost + " 🪙" };
+    recordUndo(state);
+    OW.changeGoldAt(state, pid, key, -cost);
+    if (c.army) {
+      c.army.str = total;
+      c.army.moved = false;
+      OW.log(state, "ok", state.players[pid].name + ": нанят юнит силы " + strength + " и объединён с армией (итого " + total + ", −" + cost + " 🪙)");
+    } else {
+      c.army = { owner:pid, str:strength, moved:false };
+      OW.log(state, "ok", state.players[pid].name + ": нанят «" + OW.UNITS[strength].name + "» (сила " + strength + ", −" + cost + " 🪙)");
+    }
+    afterAction(state);
+    return { ok:true };
+  };
+
   /* Build a defense tower: own province, no tower, no army, 15 gold. */
   OW.actions.buildTower = function (state, key, pid) {
     if (pid == null) pid = 0;

@@ -82,7 +82,7 @@
     MAX_ARMY: 4,
     DOMINATION: 0.5,        // win by holding > 50% of ALL cells
     NEUTRAL_SHARE: 0.16,     // ~16% of map stays neutral at start
-    OIL_MIN_DIST: 3,        // min hex distance between oil fields
+    OIL_MIN_DIST: 2,        // denser oil fields
     BASE_HEX: 36,           // base hex size in px (before zoom)
   };
 
