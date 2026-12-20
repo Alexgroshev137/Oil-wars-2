@@ -82,7 +82,9 @@
           distance.set(nk, nd);
           queue.push(nk);
         } else {
-          // Capture/attack is allowed only as the final step.
+          // Hostile/neutral cells are reachable only as final destinations.
+          // Never enqueue them: a weaker army must not be shown routes through
+          // an enemy cell it cannot actually pass or capture.
           out.push(nk);
           distance.set(nk, nd);
         }
@@ -390,7 +392,9 @@
       const oldName = defOwner >= 0 ? state.players[defOwner].name : "нейтралов";
       c.owner = pid;
       c.tower = false;
-      c.army = { owner:pid, str:strength, moved:false };
+      // A unit deployed directly onto neutral/enemy land has already used
+      // its action to capture that province this turn.
+      c.army = { owner:pid, str:strength, moved:true };
       OW.log(state, "battle", state.players[pid].name + ": нанятый «" + OW.UNITS[strength].name + "» захватил соседнюю провинцию у " + oldName + " (сила " + strength + ", −" + cost + " 🪙)" + (hadArmy ? " — защитники уничтожены" : "") + (hadTower ? " — башня разрушена" : ""));
       if (defOwner >= 0 && OW.countProvinces(state, defOwner).total === 0) {
         state.players[defOwner].alive = false;

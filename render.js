@@ -415,6 +415,8 @@
     resize,
     fit,
     setState() { R.bounds = null; fit(); },
+    // Redraw without changing camera position/zoom (used by recruit toolbar).
+    redraw() { if (R.ctx && OW.state) draw(performance.now()); },
     hexAt,
   };
 })();

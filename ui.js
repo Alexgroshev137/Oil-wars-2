@@ -236,7 +236,8 @@
         els.deployToolbar.querySelectorAll(".deploy-btn").forEach((b) => b.classList.toggle("active", b === btn));
         const labels = {1:"крестьянина",2:"копейщика",3:"рыцаря",4:"паладина",tower:"башню"};
         els.deployHint.textContent = deployMode === "tower" ? "Выбрана башня. Нажмите на свою свободную провинцию." : "Выбран " + labels[deployMode] + ". Подсвечены допустимые клетки для размещения или захвата.";
-        OW.render.setState();
+        // Selecting a recruit type must not refit/reset the map camera.
+        OW.render.redraw();
       });
     });
 
