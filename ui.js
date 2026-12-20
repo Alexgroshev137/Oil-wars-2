@@ -184,6 +184,7 @@
   function startNewGame() {
     deployMode = null;
     const s = OW.newGame();
+    s.deployMode = null;
     OW.state = s;
     OW.syncEconomies(s); // migrate older saves to component treasuries
     overShownFor = null;
@@ -198,6 +199,7 @@
   function continueGame() {
     deployMode = null;
     const s = OW.load();
+    s.deployMode = null;
     if (!s) { toast("Сохранение не найдено"); return; }
     OW.state = s;
     OW.syncEconomies(s); // migrate older saves to component treasuries
@@ -230,9 +232,11 @@
       btn.addEventListener("click", () => {
         if (!OW.state || OW.state.phase !== "player") return;
         deployMode = btn.dataset.deploy === "tower" ? "tower" : Number(btn.dataset.deploy);
+        OW.state.deployMode = deployMode;
         els.deployToolbar.querySelectorAll(".deploy-btn").forEach((b) => b.classList.toggle("active", b === btn));
         const labels = {1:"крестьянина",2:"копейщика",3:"рыцаря",4:"паладина",tower:"башню"};
-        els.deployHint.textContent = "Выбрано: " + labels[deployMode] + ". Нажмите на свою провинцию для размещения.";
+        els.deployHint.textContent = deployMode === "tower" ? "Выбрана башня. Нажмите на свою свободную провинцию." : "Выбран " + labels[deployMode] + ". Подсвечены допустимые клетки для размещения или захвата.";
+        OW.render.setState();
       });
     });
 
@@ -245,8 +249,9 @@
           const r = deployMode === "tower" ? OW.actions.buildTower(s, key, 0) : OW.actions.deployUnit(s, key, 0, deployMode);
           if (!r.ok) toast(r.msg); else toast("Действие выполнено");
           deployMode = null;
+          s.deployMode = null;
           els.deployToolbar.querySelectorAll(".deploy-btn").forEach((b) => b.classList.remove("active"));
-          els.deployHint.textContent = "Выберите тип войска или башню, затем нажмите на свою провинцию";
+          els.deployHint.textContent = "Выберите тип войска или башню, затем нажмите на подходящую клетку";
           s.selected = key;
           update(s);
           return;
@@ -321,7 +326,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=2.3", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.0", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 

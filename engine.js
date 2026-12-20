@@ -293,7 +293,9 @@
     if (state.phase !== "player") return;
     if (!Array.isArray(state.undoHistory)) state.undoHistory = [];
     const snapshot = JSON.parse(JSON.stringify(state));
-    delete snapshot.undoHistory;
+    // Each snapshot carries the earlier undo stack, so popping one action
+    // preserves the ability to undo the action before it as well.
+    snapshot.undoHistory = state.undoHistory.slice();
     state.undoHistory.push(snapshot);
     if (state.undoHistory.length > 200) state.undoHistory.shift();
   }
@@ -336,28 +338,66 @@
     return { ok: true };
   };
 
-  /* Deploy a purchased unit on any own province; merge if combined strength <= 4. */
+  /* Deploy a purchased unit on own land, or attack an adjacent neutral/enemy
+     province if its defense is strictly lower than the recruited strength. */
+  OW.canDeployAt = function(state, key, pid, strength) {
+    const c = state.cells[key];
+    if (!c || c.tower) return false;
+    if (c.owner === pid) {
+      if (c.army && c.army.str + strength > C().MAX_ARMY) return false;
+      return OW.goldAt(state, pid, key) >= OW.costToLevel(strength);
+    }
+    const adjacentOwn = OW.neighbors(state, key).filter(nk => state.cells[nk].owner === pid);
+    if (!adjacentOwn.length || c.army && c.army.owner === pid) return false;
+    if (strength <= OW.defenseOf(state, key)) return false;
+    return adjacentOwn.some(nk => OW.goldAt(state, pid, nk) >= OW.costToLevel(strength));
+  };
   OW.actions.deployUnit = function (state, key, pid, strength) {
     if (pid == null) pid = 0;
     const c = state.cells[key];
     if (!c) return { ok:false, msg:"Нет такой провинции" };
-    if (c.owner !== pid) return { ok:false, msg:"Это не ваша провинция" };
-    if (c.tower) return { ok:false, msg:"На провинции с башней нельзя размещать войска" };
     if (!Number.isInteger(strength) || strength < 1 || strength > C().MAX_ARMY) return { ok:false, msg:"Неизвестный тип войска" };
-    const total = strength + (c.army ? c.army.str : 0);
-    if (total > C().MAX_ARMY) return { ok:false, msg:"Суммарная сила превысит 4" };
-    const cost = OW.costToLevel(strength);
-    if (OW.goldAt(state, pid, key) < cost) return { ok:false, msg:"В казне этой территории недостаточно золота: нужно " + cost + " 🪙" };
-    recordUndo(state);
-    OW.changeGoldAt(state, pid, key, -cost);
-    if (c.army) {
-      c.army.str = total;
-      c.army.moved = false;
-      OW.log(state, "ok", state.players[pid].name + ": нанят юнит силы " + strength + " и объединён с армией (итого " + total + ", −" + cost + " 🪙)");
+    if (c.tower) return { ok:false, msg:"На провинции с башней нельзя размещать войска" };
+    const own = c.owner === pid;
+    if (own) {
+      const total = strength + (c.army ? c.army.str : 0);
+      if (total > C().MAX_ARMY) return { ok:false, msg:"Суммарная сила превысит 4" };
     } else {
-      c.army = { owner:pid, str:strength, moved:false };
-      OW.log(state, "ok", state.players[pid].name + ": нанят «" + OW.UNITS[strength].name + "» (сила " + strength + ", −" + cost + " 🪙)");
+      const adjacentOwn = OW.neighbors(state, key).some(nk => state.cells[nk].owner === pid);
+      if (!adjacentOwn) return { ok:false, msg:"Можно атаковать наймом только соседнюю с вашей территорию" };
+      const defense = OW.defenseOf(state, key);
+      if (strength <= defense) return { ok:false, msg:"Силы недостаточно: сила юнита " + strength + ", оборона " + defense };
     }
+    const cost = OW.costToLevel(strength);
+    // Enemy/neutral capture is funded by a connected friendly province next to it.
+    const fundingKey = own ? key : OW.neighbors(state, key).find(nk => state.cells[nk].owner === pid && OW.goldAt(state, pid, nk) >= cost);
+    if (!fundingKey) return { ok:false, msg:"В казне соседней территории недостаточно золота: нужно " + cost + " 🪙" };
+    recordUndo(state);
+    OW.changeGoldAt(state, pid, fundingKey, -cost);
+    if (own) {
+      if (c.army) {
+        c.army.str += strength;
+        // Critical anti-exploit: recruitment cannot refresh an army that moved.
+        // A previously unmoved army remains unmoved.
+        OW.log(state, "ok", state.players[pid].name + ": нанят юнит силы " + strength + " и объединён с армией (итого " + c.army.str + ", −" + cost + " 🪙)");
+      } else {
+        c.army = { owner:pid, str:strength, moved:false };
+        OW.log(state, "ok", state.players[pid].name + ": нанят «" + OW.UNITS[strength].name + "» (сила " + strength + ", −" + cost + " 🪙)");
+      }
+    } else {
+      const defOwner = c.owner;
+      const hadArmy = !!c.army, hadTower = !!c.tower;
+      const oldName = defOwner >= 0 ? state.players[defOwner].name : "нейтралов";
+      c.owner = pid;
+      c.tower = false;
+      c.army = { owner:pid, str:strength, moved:false };
+      OW.log(state, "battle", state.players[pid].name + ": нанятый «" + OW.UNITS[strength].name + "» захватил соседнюю провинцию у " + oldName + " (сила " + strength + ", −" + cost + " 🪙)" + (hadArmy ? " — защитники уничтожены" : "") + (hadTower ? " — башня разрушена" : ""));
+      if (defOwner >= 0 && OW.countProvinces(state, defOwner).total === 0) {
+        state.players[defOwner].alive = false;
+        OW.log(state, "warn", oldName + " полностью уничтожена!");
+      }
+    }
+    OW.syncEconomies(state);
     afterAction(state);
     return { ok:true };
   };
@@ -404,9 +444,10 @@
       /* friendly province: move or merge */
       if (to.army) {
         const sum = to.army.str + a.str;
-        const destinationHadMoved = to.army.moved;
+        const destinationHadMoved = !!to.army.moved;
+        const sourceHadMoved = !!a.moved;
         to.army.str = sum;
-        to.army.moved = destinationHadMoved;
+        to.army.moved = destinationHadMoved || sourceHadMoved;
         from.army = null;
         OW.log(state, "info", p.name + ": армии соединились, сила " + sum + " («" + OW.UNITS[sum].name + "»)");
       } else {

@@ -259,6 +259,18 @@
       if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color, t);
     }
 
+    // Recruitment placement highlights: owned provinces, plus adjacent hostile/neutral
+    // cells that the selected unit can capture with its strength.
+    if (state.deployMode && state.deployMode !== "tower" && state.phase === "player") {
+      for (const k of state.cellList) {
+        if (!OW.canDeployAt(state, k, 0, state.deployMode)) continue;
+        const c = state.cells[k], p = OW.hex.pixel(c.q,c.r,OW.C.BASE_HEX), sp=toScreen(p.x,p.y);
+        ctx.beginPath(); ctx.arc(sp.x,sp.y,s*0.43,0,Math.PI*2);
+        ctx.strokeStyle = c.owner === 0 ? "#4ade80" : "#fbbf24";
+        ctx.lineWidth = Math.max(2.2,s*0.075); ctx.globalAlpha = 0.95; ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    }
+
     // Friendly movement range and reachable final-step attack targets.
     if (selArmy && sel) {
       const reachable = new Set(OW.moveRange(state, sel.key, 3));
