@@ -20,8 +20,15 @@
   OW.AUTOSAVE = true; // tests can set false to speed up simulations
   OW.save = function (state) {
     if (OW.AUTOSAVE === false) return true;
-    try { storage.setItem(SAVE_KEY, JSON.stringify(state)); return true; }
-    catch (e) { return false; }
+    try {
+      // Undo snapshots are an in-memory, current-session feature. Persisting the
+      // whole snapshot stack made every save grow with every action (and reload
+      // serialized every previous map repeatedly).
+      const persisted = Object.assign({}, state);
+      delete persisted.undoHistory;
+      storage.setItem(SAVE_KEY, JSON.stringify(persisted));
+      return true;
+    } catch (e) { return false; }
   };
   OW.load = function () {
     try {
@@ -294,19 +301,27 @@
   function recordUndo(state) {
     if (state.phase !== "player") return;
     if (!Array.isArray(state.undoHistory)) state.undoHistory = [];
-    const snapshot = JSON.parse(JSON.stringify(state));
-    // Each snapshot carries the earlier undo stack, so popping one action
-    // preserves the ability to undo the action before it as well.
-    snapshot.undoHistory = state.undoHistory.slice();
+    // Clone only the game state, never the undo stack itself. The old code
+    // recursively embedded previous snapshots in each new snapshot.
+    const source = Object.assign({}, state);
+    delete source.undoHistory;
+    const snapshot = typeof structuredClone === "function"
+      ? structuredClone(source)
+      : JSON.parse(JSON.stringify(source));
     state.undoHistory.push(snapshot);
-    if (state.undoHistory.length > 200) state.undoHistory.shift();
+    // Bound memory use on very long turns while retaining ample undo depth.
+    if (state.undoHistory.length > 40) state.undoHistory.shift();
   }
   OW.undo = function(state) {
     if (state.phase !== "player" || !state.undoHistory || !state.undoHistory.length)
       return { ok:false, msg:"Нет действий для отмены в этом ходу" };
-    const previous = state.undoHistory.pop();
+    const history = state.undoHistory;
+    const previous = history.pop();
     for (const key of Object.keys(state)) delete state[key];
     Object.assign(state, previous);
+    // Keep the remaining undo stack outside snapshots, so repeated undo works
+    // without recursively cloning the stack into every saved state.
+    state.undoHistory = history;
     OW.save(state);
     if (typeof OW.onChange === "function") OW.onChange(state);
     return { ok:true };

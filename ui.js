@@ -83,6 +83,7 @@
       overShownFor = state.seed + ":" + state.round;
       showOver(state);
     }
+    if (OW.render && OW.render.redraw) OW.render.redraw();
   }
 
   function renderProvince(state) {

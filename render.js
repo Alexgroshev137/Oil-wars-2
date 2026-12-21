@@ -40,6 +40,7 @@
     R.view.scale = R.view.fitScale;
     R.view.ox = R.W / 2 - ((b.minX + b.maxX) / 2) * R.view.scale;
     R.view.oy = R.H / 2 - ((b.minY + b.maxY) / 2) * R.view.scale;
+    clampCamera();
   }
 
   function resize() {
@@ -52,6 +53,7 @@
     R.canvas.style.width = R.W + "px";
     R.canvas.style.height = R.H + "px";
     fit();
+    requestDraw();
   }
 
   function toWorld(sx, sy) {
@@ -69,6 +71,17 @@
     return state.cells[key] ? key : null;
   }
 
+  function clampCamera() {
+    if (!R.bounds || !R.W || !R.H) return;
+    const b = R.bounds, s = OW.C.BASE_HEX * R.view.scale;
+    const marginX = s * Math.sqrt(3), marginY = s;
+    // Keep at least a sliver of the board (one cell radius) in the viewport.
+    R.view.ox = OW.clamp(R.view.ox, -b.maxX * R.view.scale - marginX,
+      R.W - b.minX * R.view.scale + marginX);
+    R.view.oy = OW.clamp(R.view.oy, -b.maxY * R.view.scale - marginY,
+      R.H - b.minY * R.view.scale + marginY);
+  }
+
   function zoomAt(sx, sy, factor) {
     const v = R.view;
     const minS = v.fitScale * 0.55, maxS = 4;
@@ -77,6 +90,8 @@
     v.scale = ns;
     v.ox = sx - w.x * ns;
     v.oy = sy - w.y * ns;
+    clampCamera();
+    requestDraw();
   }
 
   /* ---------------- drawing ---------------- */
@@ -176,8 +191,8 @@
   }
 
   function drawArmy(ctx, x, y, s, army, ownerColor, t) {
-    const bob = (army.owner !== 0 || army.moved) ? 0 : Math.sin((t || 0) / 180 + (x + y) * 0.025) * s * 0.065;
-    y += bob;
+    // Static unit placement avoids forcing a full-map redraw every animation frame.
+
     const r = s * 0.37;
     ctx.save();
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -243,7 +258,13 @@
       // stroke
       hexPath(ctx, sp.x, sp.y, s * 0.96);
       if (c.oil) { ctx.strokeStyle = OIL_STROKE; ctx.lineWidth = Math.max(1.6, s * 0.06); }
-      else { ctx.strokeStyle = owner ? shade(owner.color, 0.9) : NEUTRAL_STROKE; ctx.lineWidth = Math.max(1, s * 0.03); }
+      else if (owner && owner.id === 0) {
+        ctx.strokeStyle = shade(owner.color, 1.28);
+        ctx.lineWidth = Math.max(2.0, s * 0.075);
+      } else if (owner) {
+        ctx.strokeStyle = shade(owner.color, 0.82);
+        ctx.lineWidth = Math.max(1.1, s * 0.038);
+      } else { ctx.strokeStyle = NEUTRAL_STROKE; ctx.lineWidth = Math.max(1, s * 0.03); }
       ctx.stroke();
       // owner inner tint ring for oil provinces so ownership is visible
       if (c.oil && owner) {
@@ -315,9 +336,14 @@
     }
   }
 
-  function loop(t) {
-    draw(t || 0);
-    requestAnimationFrame(loop);
+  let drawPending = false;
+  function requestDraw() {
+    if (drawPending || !R.ctx) return;
+    drawPending = true;
+    requestAnimationFrame((t) => {
+      drawPending = false;
+      draw(t || 0);
+    });
   }
 
   /* ---------------- input ---------------- */
@@ -346,6 +372,7 @@
           if (OW.state && key !== OW.state.hover) {
             OW.state.hover = key;
             if (R.hooks.onCellHover) R.hooks.onCellHover(key);
+            requestDraw();
           }
         }
         return;
@@ -360,6 +387,8 @@
         if (R.dragMoved) {
           R.view.ox += dx;
           R.view.oy += dy;
+          clampCamera();
+          requestDraw();
         }
       } else if (R.pointers.size === 2) {
         const pts = [...R.pointers.values()];
@@ -383,6 +412,7 @@
         if (R.hooks.onCellClick) R.hooks.onCellClick(key);
       }
       if (R.pointers.size === 0) R.dragStart = null;
+      requestDraw();
     };
     cv.addEventListener("pointerup", up);
     cv.addEventListener("pointercancel", up);
@@ -392,7 +422,7 @@
       zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
     }, { passive: false });
     cv.addEventListener("pointerleave", () => {
-      if (OW.state && OW.state.hover) { OW.state.hover = null; if (R.hooks.onCellHover) R.hooks.onCellHover(null); }
+      if (OW.state && OW.state.hover) { OW.state.hover = null; if (R.hooks.onCellHover) R.hooks.onCellHover(null); requestDraw(); }
     });
   }
 
@@ -400,7 +430,7 @@
     init(canvas, hooks) {
       R.canvas = canvas;
       R.ctx = canvas.getContext("2d");
-      if (typeof Image !== "undefined") ["peasant","spearman","knight","paladin"].forEach((name,i)=>{ const im=new Image(); im.src="./"+name+".png"; R.sprites[i+1]=im; });
+      if (typeof Image !== "undefined") ["peasant","spearman","knight","paladin"].forEach((name,i)=>{ const im=new Image(); im.onload=requestDraw; im.src="./"+name+".png"; R.sprites[i+1]=im; });
       R.hooks = hooks || {};
       bind();
       resize();
@@ -410,13 +440,13 @@
         window.addEventListener("resize", resize);
       }
       window.addEventListener("orientationchange", () => setTimeout(resize, 200));
-      requestAnimationFrame(loop);
+      requestDraw();
     },
     resize,
     fit,
-    setState() { R.bounds = null; fit(); },
-    // Redraw without changing camera position/zoom (used by recruit toolbar).
-    redraw() { if (R.ctx && OW.state) draw(performance.now()); },
+    setState() { R.bounds = null; fit(); requestDraw(); },
+    // Redraw on demand; no continuous full-map animation loop.
+    redraw() { requestDraw(); },
     hexAt,
   };
 })();
