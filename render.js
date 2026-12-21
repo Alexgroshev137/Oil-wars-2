@@ -46,13 +46,35 @@
   function resize() {
     const parent = R.canvas.parentElement;
     const rect = parent.getBoundingClientRect();
+    const hadSize = R.W > 0 && R.H > 0;
+    // Preserve the world point at the center of the viewport when the map
+    // container changes size (for example, when the deploy hint wraps on iOS).
+    const centerWorld = hadSize ? {
+      x: (R.W / 2 - R.view.ox) / R.view.scale,
+      y: (R.H / 2 - R.view.oy) / R.view.scale,
+    } : null;
     R.W = Math.max(50, rect.width); R.H = Math.max(50, rect.height);
     R.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     R.canvas.width = Math.round(R.W * R.dpr);
     R.canvas.height = Math.round(R.H * R.dpr);
     R.canvas.style.width = R.W + "px";
     R.canvas.style.height = R.H + "px";
-    fit();
+    if (!hadSize) {
+      fit();
+    } else {
+      // Keep the user's zoom level and camera position; only recenter the
+      // same world point in the resized viewport.
+      if (OW.state) {
+        if (!R.bounds) R.bounds = computeBounds(OW.state);
+        const b = R.bounds, s = OW.C.BASE_HEX;
+        const bw = (b.maxX - b.minX) + s * Math.sqrt(3) * 2;
+        const bh = (b.maxY - b.minY) + s * 2 * 2;
+        R.view.fitScale = OW.clamp(Math.min(R.W / bw, R.H / bh) * 0.96, 0.2, 2.5);
+      }
+      R.view.ox = R.W / 2 - centerWorld.x * R.view.scale;
+      R.view.oy = R.H / 2 - centerWorld.y * R.view.scale;
+      clampCamera();
+    }
     requestDraw();
   }
 
