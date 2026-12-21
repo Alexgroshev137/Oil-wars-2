@@ -13,16 +13,15 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=3.4" />
+  <link rel="stylesheet" href="./style.css?v=3.5" />
 </head>
 <body>
   <div id="app">
     <header id="topbar">
       <div class="brand">🛢 <span>Oil&nbsp;Wars</span></div>
-      <span class="chip version-chip" aria-label="Версия игры">v3.4</span>
+      <span class="chip version-chip" aria-label="Версия игры">v3.5</span>
       <div class="top-stats">
         <span id="round-label" class="chip">Раунд 1</span>
-        <span id="gold-label" class="chip gold">20 🪙</span>
       </div>
       <div class="top-actions">
         <span id="save-note" class="save-note">Автосохранение ✓</span>
@@ -31,32 +30,24 @@
         <button id="btn-end-turn" class="btn primary">⏭ Завершить ход</button>
       </div>
     </header>
-    <nav id="deploy-toolbar" aria-label="Заказ войск и строительство башен">
-      <button class="deploy-btn" data-deploy="1" title="Заказать крестьянина"><img src="./peasant.png" alt="Крестьянин"></button>
-      <button class="deploy-btn" data-deploy="2" title="Заказать копейщика"><img src="./spearman.png" alt="Копейщик"></button>
-      <button class="deploy-btn" data-deploy="3" title="Заказать рыцаря"><img src="./knight.png" alt="Рыцарь"></button>
-      <button class="deploy-btn" data-deploy="4" title="Заказать паладина"><img src="./paladin.png" alt="Паладин"></button>
-      <button class="deploy-btn tower-deploy" data-deploy="tower" title="Построить башню"><img src="./tower.svg" alt="Башня"></button>
-      <span id="deploy-hint">Выберите тип войска или башню, затем нажмите на подходящую клетку</span>
+    <nav id="deploy-toolbar" aria-label="Найм войск и строительство башен">
+      <button id="deploy-unit" class="deploy-btn unit-deploy" title="Нажмите для найма крестьянина; повторные нажатия переключают тип войска">
+        <img id="deploy-unit-img" src="./peasant.png" alt="Крестьянин">
+      </button>
+      <span id="deploy-unit-name">Крестьянин · 10 🪙</span>
+      <button id="deploy-tower" class="deploy-btn tower-deploy" title="Построить башню"><img src="./tower.svg" alt="Башня"></button>
+      <span id="deploy-hint">Выберите фигурку войска или башню, затем укажите клетку</span>
     </nav>
 
     <main id="main">
       <div id="map-wrap">
         <canvas id="map"></canvas>
+        <div id="map-economy" aria-live="polite"><b id="map-eco-gold">0 🪙</b><span id="map-eco-net">+0 🪙</span></div>
         <div id="map-hint">🖱/👆 перетаскивание — камера, колесо/щипок — зум, клик по клетке — выбрать</div>
         <div id="toast"></div>
       </div>
 
       <aside id="sidebar">
-        <section class="panel">
-          <h2>💰 Экономика</h2>
-          <div class="erow"><span>Золото</span><b id="eco-gold" class="val">0</b></div>
-          <div class="erow"><span>Доход за раунд</span><b id="eco-income" class="val pos">+0</b></div>
-          <div class="erow"><span>Содержание армии</span><b id="eco-upkeep" class="val neg">−0</b></div>
-          <div class="erow"><span>Чистый доход</span><b id="eco-net" class="val">+0</b></div>
-          <div class="erow"><span>Провинции</span><b id="eco-prov" class="val">0</b></div>
-          <div class="erow"><span>Башни</span><b id="eco-towers" class="val">0</b></div>
-        </section>
 
         <section class="panel">
           <h2>🗺 Выбранная провинция</h2>
@@ -89,7 +80,7 @@
       <div class="logo">🛢</div>
       <h1>Oil Wars</h1>
       <p class="sub">Hex Strategy · пошаговая стратегия</p>
-      <p class="version-start">Версия игры: <b>3.4</b></p>
+      <p class="version-start">Версия игры: <b>3.5</b></p>
       <p class="desc">8 держав борются за гексагональную карту. Нефтяные провинции приносят <b>10 🪙</b> за раунд — в 10 раз больше обычных! Захватывайте нейтральные земли, стройте башни (15 🪙) и уничтожьте всех соперников или захватите больше половины карты.</p>
       <div class="btn-col">
         <button id="btn-new-game" class="btn primary big">▶ Новая партия</button>
@@ -121,11 +112,11 @@
     </div>
   </div>
 
-  <script src="./util.js?v=3.4"></script>
-  <script src="./mapgen.js?v=3.4"></script>
-  <script src="./engine.js?v=3.4"></script>
-  <script src="./ai.js?v=3.4"></script>
-  <script src="./render.js?v=3.4"></script>
-  <script src="./ui.js?v=3.4"></script>
+  <script src="./util.js?v=3.5"></script>
+  <script src="./mapgen.js?v=3.5"></script>
+  <script src="./engine.js?v=3.5"></script>
+  <script src="./ai.js?v=3.5"></script>
+  <script src="./render.js?v=3.5"></script>
+  <script src="./ui.js?v=3.5"></script>
 </body>
 </html>

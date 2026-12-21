@@ -216,6 +216,8 @@
     // Static unit placement avoids forcing a full-map redraw every animation frame.
 
     const r = s * 0.37;
+    const bounce = army.owner === 0 && !army.moved ? Math.max(0, Math.sin(t / 145)) * s * 0.16 : 0;
+    y -= bounce;
     ctx.save();
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = ownerColor;
@@ -359,12 +361,22 @@
   }
 
   let drawPending = false;
+  function hasReadyPlayerUnits() {
+    const st = OW.state;
+    return !!(st && st.phase === "player" && st.cellList.some(k => {
+      const c = st.cells[k]; return c.owner === 0 && c.army && !c.army.moved;
+    }));
+  }
+  let animationTimer = null;
   function requestDraw() {
     if (drawPending || !R.ctx) return;
     drawPending = true;
     requestAnimationFrame((t) => {
       drawPending = false;
       draw(t || 0);
+      if (hasReadyPlayerUnits() && animationTimer === null) {
+        animationTimer = setTimeout(() => { animationTimer = null; requestDraw(); }, 50);
+      }
     });
   }
 
@@ -467,7 +479,7 @@
     resize,
     fit,
     setState() { R.bounds = null; fit(); requestDraw(); },
-    // Redraw on demand; no continuous full-map animation loop.
+    // Redraw on demand; a lightweight 20 fps loop runs only while player units can move.
     redraw() { requestDraw(); },
     hexAt,
   };

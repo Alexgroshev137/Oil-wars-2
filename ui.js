@@ -7,6 +7,7 @@
   let overShownFor = null;
   let lastLogLen = -1;
   let deployMode = null;
+  let deployStrength = 1;
 
   function toast(msg, ms) {
     const t = els.toast;
@@ -31,20 +32,11 @@
   function update(state) {
     const p0 = state.players[0];
     els.roundLabel.textContent = "Раунд " + state.round;
-    els.goldLabel.textContent = p0.gold + " 🪙";
     els.saveNote.textContent = "Автосохранение ✓";
 
-    // economy
-    const e = OW.economyOf(state, 0);
+    // Compact economy indicator follows the connected territory containing the selected cell.
+    renderMapEconomy(state);
     const pc = OW.countProvinces(state, 0);
-    els.ecoGold.textContent = p0.gold + " 🪙";
-    els.ecoIncome.textContent = "+" + e.income + " 🪙  (" + e.normal + " обычных ×1 + " + e.oil + " нефтяных ×10)";
-    els.ecoUpkeep.textContent = "−" + e.upkeep + " 🪙  (содержание войск)";
-    const net = e.income - e.upkeep;
-    els.ecoNet.textContent = (net >= 0 ? "+" : "") + net + " 🪙";
-    els.ecoNet.className = "val " + (net >= 0 ? "pos" : "neg");
-    els.ecoProv.textContent = pc.total + " всего: " + (pc.total - pc.oil) + " обычных, " + pc.oil + " 🛢 нефтяных";
-    els.ecoTowers.textContent = pc.towers + " 🗼";
 
     // players
     const rows = state.players.slice().sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : (b.provinces || 0) - (a.provinces || 0)));
@@ -84,6 +76,26 @@
       showOver(state);
     }
     if (OW.render && OW.render.redraw) OW.render.redraw();
+  }
+
+  function renderMapEconomy(state) {
+    OW.syncEconomies(state);
+    let key = state.selected && state.cells[state.selected] && state.cells[state.selected].owner === 0 ? state.selected : null;
+    if (!key) key = state.cellList.find(k => state.cells[k].owner === 0) || null;
+    const goldEl = els.mapEcoGold, netEl = els.mapEcoNet;
+    if (!key) { goldEl.textContent = "0 🪙"; netEl.textContent = "нет территории"; netEl.className = ""; return; }
+    const anchor = state.economyMap[key];
+    let income = 0, upkeep = 0;
+    for (const k of state.cellList) {
+      const c = state.cells[k];
+      if (c.owner !== 0 || state.economyMap[k] !== anchor) continue;
+      income += c.oil ? OW.C.OIL_INCOME : OW.C.NORMAL_INCOME;
+      upkeep += (c.army ? OW.UNITS[c.army.str].upkeep : 0) + (c.tower ? 1 : 0);
+    }
+    const balance = income - upkeep;
+    goldEl.textContent = OW.goldAt(state, 0, key).toFixed(0) + " 🪙";
+    netEl.textContent = (balance >= 0 ? "+" : "") + balance + " 🪙/ход";
+    netEl.className = balance >= 0 ? "pos" : "neg";
   }
 
   function renderProvince(state) {
@@ -217,11 +229,11 @@
   window.addEventListener("DOMContentLoaded", () => {
     els = {
       map: $("map"), toast: $("toast"), saveNote: $("save-note"),
-      roundLabel: $("round-label"), goldLabel: $("gold-label"),
+      roundLabel: $("round-label"),
       endTurn: $("btn-end-turn"), undo: $("btn-undo"), newGame: $("btn-new"),
       deployToolbar: $("deploy-toolbar"), deployHint: $("deploy-hint"),
-      ecoGold: $("eco-gold"), ecoIncome: $("eco-income"), ecoUpkeep: $("eco-upkeep"),
-      ecoNet: $("eco-net"), ecoProv: $("eco-prov"), ecoTowers: $("eco-towers"),
+      deployUnit: $("deploy-unit"), deployUnitImg: $("deploy-unit-img"), deployUnitName: $("deploy-unit-name"), deployTower: $("deploy-tower"),
+      mapEcoGold: $("map-eco-gold"), mapEcoNet: $("map-eco-net"),
       provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
       playersList: $("players-list"), goalsProgress: $("goals-progress"), logList: $("log-list"),
       startOverlay: $("start-overlay"), btnContinue: $("btn-continue"), btnNewGame: $("btn-new-game"),
@@ -229,17 +241,31 @@
       overStats: $("over-stats"), btnAgain: $("btn-again"),
     };
 
-    els.deployToolbar.querySelectorAll("[data-deploy]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (!OW.state || OW.state.phase !== "player") return;
-        deployMode = btn.dataset.deploy === "tower" ? "tower" : Number(btn.dataset.deploy);
-        OW.state.deployMode = deployMode;
-        els.deployToolbar.querySelectorAll(".deploy-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        const labels = {1:"крестьянина",2:"копейщика",3:"рыцаря",4:"паладина",tower:"башню"};
-        els.deployHint.textContent = deployMode === "tower" ? "Выбрана башня. Нажмите на свою свободную провинцию." : "Выбран " + labels[deployMode] + ". Подсвечены допустимые клетки для размещения или захвата.";
-        // Selecting a recruit type must not refit/reset the map camera.
-        OW.render.redraw();
-      });
+    const unitFiles = {1:"peasant.png",2:"spearman.png",3:"knight.png",4:"paladin.png"};
+    const unitNames = {1:"Крестьянин",2:"Копейщик",3:"Рыцарь",4:"Паладин"};
+    const unitCosts = {1:10,2:20,3:30,4:40};
+    function refreshDeployControl() {
+      els.deployUnitImg.src = "./" + unitFiles[deployStrength];
+      els.deployUnitImg.alt = unitNames[deployStrength];
+      els.deployUnitName.textContent = unitNames[deployStrength] + " · " + unitCosts[deployStrength] + " 🪙";
+      els.deployUnit.classList.toggle("active", deployMode !== null && deployMode !== "tower");
+      els.deployTower.classList.toggle("active", deployMode === "tower");
+    }
+    els.deployUnit.addEventListener("click", () => {
+      if (!OW.state || OW.state.phase !== "player") return;
+      deployStrength = deployMode === null || deployMode === "tower" ? 1 : (deployStrength % 4) + 1;
+      deployMode = deployStrength;
+      OW.state.deployMode = deployMode;
+      refreshDeployControl();
+      els.deployHint.textContent = "Разместите: " + unitNames[deployStrength] + ". Повторное нажатие на фигурку переключает тип.";
+      OW.render.redraw();
+    });
+    els.deployTower.addEventListener("click", () => {
+      if (!OW.state || OW.state.phase !== "player") return;
+      deployMode = "tower"; OW.state.deployMode = "tower";
+      refreshDeployControl();
+      els.deployHint.textContent = "Выбрана башня. Нажмите на свою свободную провинцию.";
+      OW.render.redraw();
     });
 
     OW.render.init(els.map, {
@@ -252,8 +278,8 @@
           if (!r.ok) toast(r.msg); else toast("Действие выполнено");
           deployMode = null;
           s.deployMode = null;
-          els.deployToolbar.querySelectorAll(".deploy-btn").forEach((b) => b.classList.remove("active"));
-          els.deployHint.textContent = "Выберите тип войска или башню, затем нажмите на подходящую клетку";
+          refreshDeployControl();
+          els.deployHint.textContent = "Выберите фигурку войска или башню, затем укажите клетку";
           s.selected = key;
           update(s);
           return;
