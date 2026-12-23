@@ -13,15 +13,16 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=3.5" />
+  <link rel="stylesheet" href="./style.css?v=3.6" />
 </head>
 <body>
   <div id="app">
     <header id="topbar">
       <div class="brand">🛢 <span>Oil&nbsp;Wars</span></div>
-      <span class="chip version-chip" aria-label="Версия игры">v3.5</span>
+      <span class="chip version-chip" aria-label="Версия игры">v3.6</span>
       <div class="top-stats">
         <span id="round-label" class="chip">Раунд 1</span>
+        <div id="map-economy" aria-live="polite"><b id="map-eco-gold">0 🪙</b><span id="map-eco-net">+0 🪙</span></div>
       </div>
       <div class="top-actions">
         <span id="save-note" class="save-note">Автосохранение ✓</span>
@@ -30,20 +31,16 @@
         <button id="btn-end-turn" class="btn primary">⏭ Завершить ход</button>
       </div>
     </header>
-    <nav id="deploy-toolbar" aria-label="Найм войск и строительство башен">
-      <button id="deploy-unit" class="deploy-btn unit-deploy" title="Нажмите для найма крестьянина; повторные нажатия переключают тип войска">
-        <img id="deploy-unit-img" src="./peasant.png" alt="Крестьянин">
-      </button>
-      <span id="deploy-unit-name">Крестьянин · 10 🪙</span>
-      <button id="deploy-tower" class="deploy-btn tower-deploy" title="Построить башню"><img src="./tower.svg" alt="Башня"></button>
-      <span id="deploy-hint">Выберите фигурку войска или башню, затем укажите клетку</span>
-    </nav>
-
     <main id="main">
       <div id="map-wrap">
         <canvas id="map"></canvas>
-        <div id="map-economy" aria-live="polite"><b id="map-eco-gold">0 🪙</b><span id="map-eco-net">+0 🪙</span></div>
-        <div id="map-hint">🖱/👆 перетаскивание — камера, колесо/щипок — зум, клик по клетке — выбрать</div>
+        <nav id="deploy-toolbar" aria-label="Найм войск и строительство башен">
+          <button id="deploy-unit" class="deploy-btn unit-deploy" title="Нажмите для найма; повторные нажатия переключают тип войска">
+            <img id="deploy-unit-img" src="./peasant.png" alt="Крестьянин">
+            <span id="deploy-unit-cost">10 🪙</span>
+          </button>
+          <button id="deploy-tower" class="deploy-btn tower-deploy" title="Построить башню"><img src="./tower.svg" alt="Башня"></button>
+        </nav>
         <div id="toast"></div>
       </div>
 
@@ -80,7 +77,7 @@
       <div class="logo">🛢</div>
       <h1>Oil Wars</h1>
       <p class="sub">Hex Strategy · пошаговая стратегия</p>
-      <p class="version-start">Версия игры: <b>3.5</b></p>
+      <p class="version-start">Версия игры: <b>3.6</b></p>
       <p class="desc">8 держав борются за гексагональную карту. Нефтяные провинции приносят <b>10 🪙</b> за раунд — в 10 раз больше обычных! Захватывайте нейтральные земли, стройте башни (15 🪙) и уничтожьте всех соперников или захватите больше половины карты.</p>
       <div class="btn-col">
         <button id="btn-new-game" class="btn primary big">▶ Новая партия</button>
@@ -93,7 +90,7 @@
           <li>Кликните по своей провинции → наймите крестьянина (5 🪙) или улучшайте войска: Копейщик, Рыцарь, Паладин.</li>
           <li>Выберите свою армию и кликните по соседней клетке: своя — перемещение/соединение (сумма сил ≤ 4), чужая или нейтральная — атака. Атака побеждает, только если сила атакующего <b>строго больше</b> полной обороны; армия сохраняет разницу сил. При равенстве или меньшей силе захват не происходит.</li>
           <li>Оборона провинции = <b>максимум</b> из силы её армии и защиты башни (+2), если соседняя ваша провинция имеет башню. Башни не складываются с войсками. На башне нельзя ставить войска; при захвате провинции башня разрушается.</li>
-          <li>Башню можно строить на любой своей провинции без армии, включая нефтяную, за 15 🪙.</li>
+          <li>Башню можно строить на своей обычной провинции без армии за 15 🪙. На нефтяных провинциях строительство башен запрещено.</li>
           <li>Каждая армия ходит один раз за раунд. Затем 7 ИИ-соперников делают свои ходы, и начинается новый раунд.</li>
           <li>Партия автоматически сохраняется после каждого действия — можно закрыть браузер и продолжить позже.</li>
         <li>По своей территории армия проходит до 3 клеток за ход; нейтральная или вражеская клетка может быть только конечной целью и только если сила атакующего строго больше обороны.</li><li>Содержание за раунд: крестьянин 2 🪙, копейщик 6 🪙, рыцарь 17 🪙, паладин 40 🪙.</li></ul>
@@ -112,11 +109,11 @@
     </div>
   </div>
 
-  <script src="./util.js?v=3.5"></script>
-  <script src="./mapgen.js?v=3.5"></script>
-  <script src="./engine.js?v=3.5"></script>
-  <script src="./ai.js?v=3.5"></script>
-  <script src="./render.js?v=3.5"></script>
-  <script src="./ui.js?v=3.5"></script>
+  <script src="./util.js?v=3.6"></script>
+  <script src="./mapgen.js?v=3.6"></script>
+  <script src="./engine.js?v=3.6"></script>
+  <script src="./ai.js?v=3.6"></script>
+  <script src="./render.js?v=3.6"></script>
+  <script src="./ui.js?v=3.6"></script>
 </body>
 </html>

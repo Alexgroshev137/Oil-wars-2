@@ -67,19 +67,13 @@ body {
 #map-wrap { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; background: var(--bg); }
 #map { position: absolute; inset: 0; display: block; touch-action: none; cursor: pointer; }
 #map-economy {
-  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4;
-  display: flex; align-items: baseline; gap: 14px; padding: 6px 13px;
-  background: rgba(8,12,22,.86); border: 1px solid rgba(255,255,255,.16);
-  border-radius: 999px; color: #fff; font-size: 15px; font-weight: 700;
-  pointer-events: none; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.25);
+  display: flex; align-items: baseline; gap: 8px; padding: 4px 9px;
+  background: rgba(8,12,22,.55); border: 1px solid rgba(255,255,255,.13);
+  border-radius: 999px; color: #fff; font-size: 13px; font-weight: 700;
+  pointer-events: none; white-space: nowrap;
 }
-#map-economy span { font-size: 13px; color: #4ade80; }
+#map-economy span { font-size: 12px; color: #4ade80; }
 #map-economy span.neg { color: #f87171; }
-#map-hint {
-  position: absolute; left: 10px; bottom: calc(8px + env(safe-area-inset-bottom));
-  font-size: 11px; color: var(--muted); background: rgba(11,16,32,0.72);
-  padding: 4px 9px; border-radius: 8px; pointer-events: none; border: 1px solid var(--line);
-}
 #toast {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%) translateY(-8px);
   background: #1c2745; border: 1px solid var(--line); color: var(--text);
@@ -189,24 +183,33 @@ body {
   .panel { padding: 10px; }
 }
 
-/* ---------- compact recruitment toolbar ---------- */
+/* ---------- floating map controls: do not consume map viewport ---------- */
 #deploy-toolbar {
-  display: flex; align-items: center; gap: 8px; padding: 5px 12px;
-  background: #10182c; border-bottom: 1px solid var(--line); flex: 0 0 auto;
+  position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px;
+  display: flex; align-items: flex-start; justify-content: space-between;
+  pointer-events: none;
 }
 .deploy-btn {
+  pointer-events: auto; position: relative;
   width: 48px; height: 46px; display: grid; place-items: center; flex: 0 0 auto;
-  border: 1px solid var(--line); border-radius: 9px; background: #1a2340; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.2); border-radius: 9px;
+  background: rgba(18,27,48,.88); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.28);
 }
-.deploy-btn img { width: 38px; height: 38px; object-fit: contain; pointer-events: none; }
-.deploy-btn.active { border: 2px solid var(--accent); background: #3a2d12; box-shadow: 0 0 0 2px rgba(251,191,36,.18); }
-#deploy-unit-name { color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; }
-#deploy-hint { color: var(--muted); font-size: 12px; margin-left: 4px; }
+.deploy-btn img { width: 36px; height: 36px; object-fit: contain; pointer-events: none; }
+#deploy-unit-cost {
+  position: absolute; right: -5px; bottom: -5px; padding: 2px 5px;
+  border-radius: 8px; background: #111827; border: 1px solid #59647a;
+  color: #fbbf24; font-size: 10px; font-weight: 800; white-space: nowrap;
+}
+.deploy-btn.active { border: 2px solid var(--accent); background: rgba(58,45,18,.95); box-shadow: 0 0 0 2px rgba(251,191,36,.18); }
+.tower-deploy { margin-left: auto; }
 @media (max-width: 600px) {
-  #deploy-toolbar { gap: 5px; padding: 4px 7px; }
+  #deploy-toolbar { top: 6px; left: 6px; right: 6px; }
   .deploy-btn { width: 42px; height: 42px; }
-  .deploy-btn img { width: 34px; height: 34px; }
-  #deploy-unit-name { font-size: 11px; }
-  #deploy-hint { font-size: 10px; line-height: 1.15; }
-  #map-economy { top: 6px; font-size: 14px; padding: 5px 11px; }
+  .deploy-btn img { width: 32px; height: 32px; }
+  #deploy-unit-cost { font-size: 9px; }
+  #topbar { gap: 5px; padding-left: 7px; padding-right: 7px; }
+  .top-stats { gap: 4px; }
+  #map-economy { font-size: 11px; gap: 5px; padding: 3px 6px; }
+  #map-economy span { font-size: 10px; }
 }

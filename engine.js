@@ -427,6 +427,7 @@
     const c = state.cells[key];
     if (!c) return { ok: false, msg: "Нет такой провинции" };
     if (c.owner !== pid) return { ok: false, msg: "Это не ваша провинция" };
+    if (c.oil) return { ok: false, msg: "На нефтяных провинциях строить башни нельзя" };
     if (c.tower) return { ok: false, msg: "Башня здесь уже построена" };
     if (c.army) return { ok: false, msg: "Нельзя строить башню на провинции, где стоит армия" };
     const p = state.players[pid];

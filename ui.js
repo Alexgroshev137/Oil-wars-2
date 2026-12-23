@@ -231,8 +231,8 @@
       map: $("map"), toast: $("toast"), saveNote: $("save-note"),
       roundLabel: $("round-label"),
       endTurn: $("btn-end-turn"), undo: $("btn-undo"), newGame: $("btn-new"),
-      deployToolbar: $("deploy-toolbar"), deployHint: $("deploy-hint"),
-      deployUnit: $("deploy-unit"), deployUnitImg: $("deploy-unit-img"), deployUnitName: $("deploy-unit-name"), deployTower: $("deploy-tower"),
+      deployToolbar: $("deploy-toolbar"),
+      deployUnit: $("deploy-unit"), deployUnitImg: $("deploy-unit-img"), deployUnitName: $("deploy-unit-cost"), deployTower: $("deploy-tower"),
       mapEcoGold: $("map-eco-gold"), mapEcoNet: $("map-eco-net"),
       provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
       playersList: $("players-list"), goalsProgress: $("goals-progress"), logList: $("log-list"),
@@ -247,7 +247,7 @@
     function refreshDeployControl() {
       els.deployUnitImg.src = "./" + unitFiles[deployStrength];
       els.deployUnitImg.alt = unitNames[deployStrength];
-      els.deployUnitName.textContent = unitNames[deployStrength] + " · " + unitCosts[deployStrength] + " 🪙";
+      els.deployUnitName.textContent = unitCosts[deployStrength] + " 🪙";
       els.deployUnit.classList.toggle("active", deployMode !== null && deployMode !== "tower");
       els.deployTower.classList.toggle("active", deployMode === "tower");
     }
@@ -257,14 +257,14 @@
       deployMode = deployStrength;
       OW.state.deployMode = deployMode;
       refreshDeployControl();
-      els.deployHint.textContent = "Разместите: " + unitNames[deployStrength] + ". Повторное нажатие на фигурку переключает тип.";
+      
       OW.render.redraw();
     });
     els.deployTower.addEventListener("click", () => {
       if (!OW.state || OW.state.phase !== "player") return;
       deployMode = "tower"; OW.state.deployMode = "tower";
       refreshDeployControl();
-      els.deployHint.textContent = "Выбрана башня. Нажмите на свою свободную провинцию.";
+      
       OW.render.redraw();
     });
 
@@ -275,11 +275,15 @@
         if (!key) { s.selected = null; update(s); return; }
         if (deployMode !== null) {
           const r = deployMode === "tower" ? OW.actions.buildTower(s, key, 0) : OW.actions.deployUnit(s, key, 0, deployMode);
-          if (!r.ok) toast(r.msg); else toast("Действие выполнено");
-          deployMode = null;
-          s.deployMode = null;
-          refreshDeployControl();
-          els.deployHint.textContent = "Выберите фигурку войска или башню, затем укажите клетку";
+          if (!r.ok) {
+            toast(r.msg);
+          } else {
+            toast("Действие выполнено");
+            if (deployMode !== "tower") deployStrength = 1;
+            deployMode = null;
+            s.deployMode = null;
+            refreshDeployControl();
+          }
           s.selected = key;
           update(s);
           return;

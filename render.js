@@ -125,10 +125,20 @@
     ctx.closePath();
   }
 
-  function drawDerrick(ctx, x, y, s) {
+  function drawDerrick(ctx, x, y, s, ownerColor) {
     ctx.save();
-    ctx.strokeStyle = "#fbbf24";
-    ctx.lineWidth = Math.max(1.6, s * 0.07);
+    // Ownership marker: a strong colored ring/plate behind the derrick.
+    if (ownerColor) {
+      ctx.fillStyle = ownerColor;
+      ctx.globalAlpha = 0.42;
+      ctx.beginPath(); ctx.arc(x, y + s * 0.02, s * 0.43, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = ownerColor;
+      ctx.lineWidth = Math.max(3, s * 0.12);
+      ctx.beginPath(); ctx.arc(x, y + s * 0.02, s * 0.43, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.strokeStyle = ownerColor || "#fbbf24";
+    ctx.lineWidth = Math.max(2, s * 0.085);
     ctx.lineCap = "round";
     const w = s * 0.34, top = y - s * 0.40, bot = y + s * 0.30;
     ctx.beginPath();
@@ -299,9 +309,20 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      if (c.oil) drawDerrick(ctx, sp.x, sp.y, s);
+      if (c.oil) drawDerrick(ctx, sp.x, sp.y, s, owner ? owner.color : null);
       if (c.tower && owner) drawTower(ctx, sp.x, sp.y, s);
       if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color, t);
+    }
+
+    // Tower placement is restricted to owned, non-oil, empty provinces.
+    if (state.deployMode === "tower" && state.phase === "player") {
+      for (const k of state.cellList) {
+        const c = state.cells[k];
+        if (c.owner !== 0 || c.oil || c.tower || c.army) continue;
+        const p = OW.hex.pixel(c.q,c.r,OW.C.BASE_HEX), sp=toScreen(p.x,p.y);
+        ctx.beginPath(); ctx.arc(sp.x,sp.y,s*0.43,0,Math.PI*2);
+        ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = Math.max(2.2,s*0.075); ctx.globalAlpha = 0.95; ctx.stroke(); ctx.globalAlpha = 1;
+      }
     }
 
     // Recruitment placement highlights: owned provinces, plus adjacent hostile/neutral
