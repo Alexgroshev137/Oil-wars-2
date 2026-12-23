@@ -275,26 +275,32 @@
         const s = OW.state;
         if (!s || s.phase !== "player") return;
         if (!key) {
-          // Tapping empty map space exits tower placement as well.
-          if (deployMode === "tower") { deployMode = null; s.deployMode = null; refreshDeployControl(); OW.render.redraw(); }
-          s.selected = null; update(s); return;
+          // Tapping empty map space cancels either placement mode.
+          if (deployMode !== null) {
+            deployMode = null;
+            deployStrength = 1;
+            s.deployMode = null;
+            refreshDeployControl();
+          }
+          s.selected = null;
+          s.hover = null;
+          update(s);
+          return;
         }
         if (deployMode !== null) {
           const activeMode = deployMode;
           const r = activeMode === "tower" ? OW.actions.buildTower(s, key, 0) : OW.actions.deployUnit(s, key, 0, activeMode);
-          if (!r.ok) {
-            toast(r.msg);
-            // Tower mode is a one-target action: any attempted province ends it,
-            // including an invalid target, so the player is never trapped in it.
-            if (activeMode === "tower") { deployMode = null; s.deployMode = null; refreshDeployControl(); }
-          } else {
-            toast("Действие выполнено");
-            if (activeMode !== "tower") deployStrength = 1;
-            deployMode = null;
-            s.deployMode = null;
-            refreshDeployControl();
-          }
+          if (!r.ok) toast(r.msg);
+          else toast("Действие выполнено");
+
+          // Placement is a one-shot interaction for BOTH hiring and towers.
+          // Any province tap consumes the placement attempt, even if invalid,
+          // so the player can never become trapped in a placement menu.
+          deployMode = null;
+          deployStrength = 1;
+          s.deployMode = null;
           s.selected = key;
+          refreshDeployControl();
           update(s);
           return;
         }
@@ -333,7 +339,17 @@
       if (!s || s.phase !== "player") return;
       const r = OW.undo(s);
       if (!r.ok) toast(r.msg);
-      else toast("Последнее действие отменено");
+      else {
+        // Selection and placement modes are UI state, not part of an undone
+        // game action. Always return to the neutral map view after undo.
+        deployMode = null;
+        deployStrength = 1;
+        s.deployMode = null;
+        s.selected = null;
+        s.hover = null;
+        refreshDeployControl();
+        toast("Последнее действие отменено");
+      }
       update(s);
     };
 
@@ -368,7 +384,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.7", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.8", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 

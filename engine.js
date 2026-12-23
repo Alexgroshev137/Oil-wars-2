@@ -322,6 +322,11 @@
     // Keep the remaining undo stack outside snapshots, so repeated undo works
     // without recursively cloning the stack into every saved state.
     state.undoHistory = history;
+    // Placement modes, map selection and hover are transient UI state. Never
+    // resurrect them from an action snapshot when undoing a game action.
+    state.deployMode = null;
+    state.selected = null;
+    state.hover = null;
     OW.save(state);
     if (typeof OW.onChange === "function") OW.onChange(state);
     return { ok:true };
