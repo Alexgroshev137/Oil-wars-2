@@ -267,6 +267,65 @@
     return "rgb(" + r + "," + g + "," + b + ")";
   }
 
+
+  // One edge for every owned-territory boundary. Internal edges between cells
+  // of the same state are deliberately omitted; disconnected components simply
+  // produce separate outlines through their own exposed edges.
+  function getTerritoryEdges(state) {
+    const edgeCorners = [[0,1],[5,0],[4,5],[3,4],[2,3],[1,2]];
+    const edges = [];
+    for (const key of state.cellList) {
+      const cell = state.cells[key];
+      if (!cell || cell.owner < 0) continue;
+      const center = OW.hex.pixel(cell.q, cell.r, OW.C.BASE_HEX);
+      const corners = OW.hex.corners(center.x, center.y, OW.C.BASE_HEX * 0.96);
+      const neighbors = OW.hex.neighbors(cell.q, cell.r);
+      for (let d = 0; d < 6; d++) {
+        const nk = neighbors[d].key;
+        const neighbor = state.cells[nk];
+        if (neighbor && neighbor.owner === cell.owner) continue;
+        // Between two player states, draw the shared edge only once.
+        if (neighbor && neighbor.owner >= 0 && key > nk) continue;
+        const pair = edgeCorners[d];
+        edges.push({
+          key, neighborKey: neighbor ? nk : null,
+          owner: cell.owner,
+          neighborOwner: neighbor && neighbor.owner >= 0 ? neighbor.owner : null,
+          a: corners[pair[0]], b: corners[pair[1]],
+        });
+      }
+    }
+    return edges;
+  }
+
+  function drawTerritoryBorders(ctx, state, size) {
+    const edges = getTerritoryEdges(state);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const edge of edges) {
+      const a = toScreen(edge.a.x, edge.a.y);
+      const b = toScreen(edge.b.x, edge.b.y);
+      const colorA = state.players[edge.owner] && state.players[edge.owner].color || "#d7e2f0";
+      const colorB = edge.neighborOwner !== null && state.players[edge.neighborOwner]
+        ? state.players[edge.neighborOwner].color : colorA;
+      // A restrained dark halo keeps the line legible over every terrain color.
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = "rgba(5,9,18,0.82)";
+      ctx.lineWidth = Math.max(2.4, size * 0.075);
+      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      const gradient = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      gradient.addColorStop(0, colorA);
+      gradient.addColorStop(1, colorB);
+      ctx.strokeStyle = gradient;
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = Math.max(1.25, size * 0.038);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function draw(t) {
     const ctx = R.ctx;
     const state = OW.state;
@@ -289,16 +348,10 @@
       else if (owner) ctx.fillStyle = shade(owner.color, 0.55);
       else ctx.fillStyle = NEUTRAL_FILL;
       ctx.fill();
-      // stroke
+      // Hex mesh is intentionally subdued; political borders are drawn separately.
       hexPath(ctx, sp.x, sp.y, s * 0.96);
-      if (c.oil) { ctx.strokeStyle = OIL_STROKE; ctx.lineWidth = Math.max(1.6, s * 0.06); }
-      else if (owner && owner.id === 0) {
-        ctx.strokeStyle = shade(owner.color, 1.28);
-        ctx.lineWidth = Math.max(2.0, s * 0.075);
-      } else if (owner) {
-        ctx.strokeStyle = shade(owner.color, 0.82);
-        ctx.lineWidth = Math.max(1.1, s * 0.038);
-      } else { ctx.strokeStyle = NEUTRAL_STROKE; ctx.lineWidth = Math.max(1, s * 0.03); }
+      if (c.oil) { ctx.strokeStyle = "rgba(251,191,36,0.52)"; ctx.lineWidth = Math.max(0.9, s * 0.025); }
+      else { ctx.strokeStyle = owner ? "rgba(220,230,245,0.10)" : "rgba(125,140,165,0.18)"; ctx.lineWidth = Math.max(0.65, s * 0.018); }
       ctx.stroke();
       // owner inner tint ring for oil provinces so ownership is visible
       if (c.oil && owner) {
@@ -309,6 +362,17 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
+    }
+
+    // Draw only the outer borders of each connected state component.
+    drawTerritoryBorders(ctx, state, s);
+
+    // Place symbols above the border layer so outlines never obscure units or structures.
+    for (const k of state.cellList) {
+      const c = state.cells[k];
+      const p = OW.hex.pixel(c.q, c.r, OW.C.BASE_HEX);
+      const sp = toScreen(p.x, p.y);
+      const owner = c.owner >= 0 ? state.players[c.owner] : null;
       if (c.oil) drawDerrick(ctx, sp.x, sp.y, s, owner ? owner.color : null);
       if (c.tower && owner) drawTower(ctx, sp.x, sp.y, s);
       if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color, t);
@@ -503,5 +567,6 @@
     // Redraw on demand; a lightweight 20 fps loop runs only while player units can move.
     redraw() { requestDraw(); },
     hexAt,
+    getTerritoryEdges,
   };
 })();

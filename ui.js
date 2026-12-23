@@ -9,6 +9,27 @@
   let deployMode = null;
   let deployStrength = 1;
 
+  // A tiny timestamp (not another game save) lets a recently backgrounded PWA
+  // reopen straight into its existing autosave if iOS reloads the page.
+  const RECENT_GAME_KEY = "oilwars.recent-game.v1";
+  const RECENT_GAME_TTL = 30 * 60 * 1000; // 30 minutes
+  function markRecentGame() {
+    try { localStorage.setItem(RECENT_GAME_KEY, String(Date.now())); } catch (e) {}
+  }
+  function clearRecentGame() {
+    try { localStorage.removeItem(RECENT_GAME_KEY); } catch (e) {}
+  }
+  function hasRecentGame() {
+    try {
+      const stamp = Number(localStorage.getItem(RECENT_GAME_KEY));
+      if (!stamp || Date.now() - stamp > RECENT_GAME_TTL || stamp > Date.now() + 60000) {
+        clearRecentGame();
+        return false;
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+
   function toast(msg, ms) {
     const t = els.toast;
     t.textContent = msg;
@@ -33,6 +54,8 @@
     const p0 = state.players[0];
     els.roundLabel.textContent = "Раунд " + state.round;
     els.saveNote.textContent = "Автосохранение ✓";
+    if (state.phase === "over") clearRecentGame();
+    else markRecentGame();
 
     // Compact economy indicator follows the connected territory containing the selected cell.
     renderMapEconomy(state);
@@ -195,6 +218,7 @@
   }
 
   function startNewGame() {
+    markRecentGame();
     deployMode = null;
     const s = OW.newGame();
     s.deployMode = null;
@@ -210,6 +234,7 @@
   }
 
   function continueGame() {
+    markRecentGame();
     deployMode = null;
     const s = OW.load();
     s.deployMode = null;
@@ -227,6 +252,13 @@
 
   /* ---------------- boot ---------------- */
   window.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && OW.state && OW.state.phase !== "over") markRecentGame();
+    });
+    window.addEventListener("pagehide", () => {
+      if (OW.state && OW.state.phase !== "over") markRecentGame();
+    });
+
     els = {
       map: $("map"), toast: $("toast"), saveNote: $("save-note"),
       roundLabel: $("round-label"),
@@ -384,12 +416,28 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.8", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.9", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 
-    // if a save exists, preload it behind the start screen
+    // Preload the existing autosave. If the app was backgrounded recently,
+    // resume it directly instead of showing the start screen after an iOS reload.
     const saved = OW.load();
-    if (saved) { OW.state = saved; OW.syncEconomies(saved); OW.render.setState(); }
+    if (saved) {
+      OW.state = saved;
+      OW.syncEconomies(saved);
+      OW.render.setState();
+      if (hasRecentGame() && saved.phase !== "over") {
+        deployMode = null;
+        deployStrength = 1;
+        saved.deployMode = null;
+        refreshDeployControl();
+        els.startOverlay.classList.remove("show");
+        lastLogLen = -1;
+        update(saved);
+      }
+    } else {
+      clearRecentGame();
+    }
   });
 })();
