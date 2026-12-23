@@ -167,9 +167,9 @@ body {
 /* ---------- mobile layout ---------- */
 @media (max-width: 860px) {
   #main { flex-direction: column; }
-  #map-wrap { flex: 1 1 53%; }
+  #map-wrap { flex: 1 1 72%; min-height: 0; }
   #sidebar {
-    flex: 1 1 47%; width: 100%; max-width: none; max-height: none;
+    flex: 0 1 28%; width: 100%; max-width: none; max-height: 28%; min-height: 110px;
     border-left: none; border-top: 1px solid var(--line);
   }
   .log { max-height: 180px; }
@@ -203,11 +203,16 @@ body {
 }
 .deploy-btn.active { border: 2px solid var(--accent); background: rgba(58,45,18,.95); box-shadow: 0 0 0 2px rgba(251,191,36,.18); }
 .tower-deploy { margin-left: auto; }
+#deploy-tower-cost {
+  position: absolute; right: -5px; bottom: -5px; padding: 2px 5px;
+  border-radius: 8px; background: #111827; border: 1px solid #59647a;
+  color: #fbbf24; font-size: 10px; font-weight: 800; white-space: nowrap;
+}
 @media (max-width: 600px) {
   #deploy-toolbar { top: 6px; left: 6px; right: 6px; }
   .deploy-btn { width: 42px; height: 42px; }
   .deploy-btn img { width: 32px; height: 32px; }
-  #deploy-unit-cost { font-size: 9px; }
+  #deploy-unit-cost, #deploy-tower-cost { font-size: 9px; }
   #topbar { gap: 5px; padding-left: 7px; padding-right: 7px; }
   .top-stats { gap: 4px; }
   #map-economy { font-size: 11px; gap: 5px; padding: 3px 6px; }

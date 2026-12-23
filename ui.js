@@ -232,7 +232,7 @@
       roundLabel: $("round-label"),
       endTurn: $("btn-end-turn"), undo: $("btn-undo"), newGame: $("btn-new"),
       deployToolbar: $("deploy-toolbar"),
-      deployUnit: $("deploy-unit"), deployUnitImg: $("deploy-unit-img"), deployUnitName: $("deploy-unit-cost"), deployTower: $("deploy-tower"),
+      deployUnit: $("deploy-unit"), deployUnitImg: $("deploy-unit-img"), deployUnitName: $("deploy-unit-cost"), deployTower: $("deploy-tower"), deployTowerCost: $("deploy-tower-cost"),
       mapEcoGold: $("map-eco-gold"), mapEcoNet: $("map-eco-net"),
       provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
       playersList: $("players-list"), goalsProgress: $("goals-progress"), logList: $("log-list"),
@@ -250,6 +250,7 @@
       els.deployUnitName.textContent = unitCosts[deployStrength] + " 🪙";
       els.deployUnit.classList.toggle("active", deployMode !== null && deployMode !== "tower");
       els.deployTower.classList.toggle("active", deployMode === "tower");
+      if (els.deployTowerCost) els.deployTowerCost.textContent = OW.C.TOWER_COST + " 🪙";
     }
     els.deployUnit.addEventListener("click", () => {
       if (!OW.state || OW.state.phase !== "player") return;
@@ -262,9 +263,10 @@
     });
     els.deployTower.addEventListener("click", () => {
       if (!OW.state || OW.state.phase !== "player") return;
-      deployMode = "tower"; OW.state.deployMode = "tower";
+      // A second tap on the active tower control cancels tower placement.
+      deployMode = deployMode === "tower" ? null : "tower";
+      OW.state.deployMode = deployMode;
       refreshDeployControl();
-      
       OW.render.redraw();
     });
 
@@ -272,14 +274,22 @@
       onCellClick(key) {
         const s = OW.state;
         if (!s || s.phase !== "player") return;
-        if (!key) { s.selected = null; update(s); return; }
+        if (!key) {
+          // Tapping empty map space exits tower placement as well.
+          if (deployMode === "tower") { deployMode = null; s.deployMode = null; refreshDeployControl(); OW.render.redraw(); }
+          s.selected = null; update(s); return;
+        }
         if (deployMode !== null) {
-          const r = deployMode === "tower" ? OW.actions.buildTower(s, key, 0) : OW.actions.deployUnit(s, key, 0, deployMode);
+          const activeMode = deployMode;
+          const r = activeMode === "tower" ? OW.actions.buildTower(s, key, 0) : OW.actions.deployUnit(s, key, 0, activeMode);
           if (!r.ok) {
             toast(r.msg);
+            // Tower mode is a one-target action: any attempted province ends it,
+            // including an invalid target, so the player is never trapped in it.
+            if (activeMode === "tower") { deployMode = null; s.deployMode = null; refreshDeployControl(); }
           } else {
             toast("Действие выполнено");
-            if (deployMode !== "tower") deployStrength = 1;
+            if (activeMode !== "tower") deployStrength = 1;
             deployMode = null;
             s.deployMode = null;
             refreshDeployControl();
@@ -358,7 +368,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.0", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.7", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 
