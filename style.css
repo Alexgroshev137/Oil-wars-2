@@ -24,27 +24,25 @@ body {
 
 #app { display: flex; flex-direction: column; height: 100dvh; }
 
-/* ---------- top bar ---------- */
+/* ---------- compact top bar ---------- */
 #topbar {
-  display: flex; align-items: center; gap: 10px;
-  padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
+  display: flex; align-items: center; gap: 7px;
+  padding: calc(5px + env(safe-area-inset-top)) 7px 5px;
   background: linear-gradient(180deg, #141b33, #0e1428);
-  border-bottom: 1px solid var(--line);
-  flex: 0 0 auto; z-index: 5; flex-wrap: wrap;
+  border-bottom: 1px solid var(--line); flex: 0 0 auto; z-index: 5;
+  flex-wrap: nowrap; min-height: 48px;
 }
-.brand { font-weight: 800; font-size: 18px; letter-spacing: 0.5px; white-space: nowrap; }
+.brand { font-weight: 800; font-size: 16px; letter-spacing: .2px; white-space: nowrap; }
 .brand span { background: linear-gradient(90deg, #fbbf24, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.top-stats { display: flex; gap: 6px; }
-.chip {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
-  padding: 4px 10px; font-size: 13px; font-weight: 600; white-space: nowrap;
-}
+.top-stats { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1 1 auto; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .chip.gold { color: var(--accent); }
-.version-chip { color: #a5b4fc; border-color: #39466f; font-size: 11px; }
+.version-chip { color: #a5b4fc; border-color: #39466f; font-size: 10px; }
 .version-start { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .version-start b { color: #a5b4fc; }
-.top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.save-note { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.save-note { display: none; }
+.top-new-game { flex: 0 0 38px; width: 38px; height: 36px; border: 1px solid #e05252; border-radius: 9px; color: #fff; background: linear-gradient(180deg,#b23434,#812323); font-size: 25px; font-weight: 800; line-height: 1; cursor: pointer; box-shadow: 0 2px 7px rgba(0,0,0,.3); }
+.top-new-game:active { transform: scale(.96); }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -183,43 +181,51 @@ body {
   .panel { padding: 10px; }
 }
 
-/* ---------- floating map controls: do not consume map viewport ---------- */
+/* ---------- compact floating action row ---------- */
 #deploy-toolbar {
-  position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px;
-  display: flex; align-items: flex-start; justify-content: space-between;
-  pointer-events: none;
+  position: absolute; z-index: 5; top: 7px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: flex-start; justify-content: center; gap: 7px;
+  width: max-content; max-width: calc(100% - 12px); pointer-events: none;
 }
 .deploy-btn {
-  pointer-events: auto; position: relative;
-  width: 48px; height: 46px; display: grid; place-items: center; flex: 0 0 auto;
-  border: 1px solid rgba(255,255,255,.2); border-radius: 9px;
-  background: rgba(18,27,48,.88); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.28);
+  pointer-events: auto; position: relative; width: 43px; height: 42px;
+  display: grid; place-items: center; flex: 0 0 auto;
+  border: 1px solid rgba(255,255,255,.22); border-radius: 9px;
+  background: rgba(18,27,48,.92); color: #f3f6fb; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.3); font-size: 24px; font-weight: 800; line-height: 1;
 }
-.deploy-btn img { width: 36px; height: 36px; object-fit: contain; pointer-events: none; }
-#deploy-unit-cost {
-  position: absolute; right: -5px; bottom: -5px; padding: 2px 5px;
-  border-radius: 8px; background: #111827; border: 1px solid #59647a;
-  color: #fbbf24; font-size: 10px; font-weight: 800; white-space: nowrap;
+.deploy-btn img { width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
+#deploy-unit-cost, #deploy-tower-cost {
+  position: absolute; right: -4px; bottom: -5px; padding: 1px 4px;
+  border-radius: 7px; background: #111827; border: 1px solid #59647a;
+  color: #fbbf24; font-size: 9px; font-weight: 800; white-space: nowrap;
 }
 .deploy-btn.active { border: 2px solid var(--accent); background: rgba(58,45,18,.95); box-shadow: 0 0 0 2px rgba(251,191,36,.18); }
-.tower-deploy { margin-left: auto; }
-#deploy-tower-cost {
-  position: absolute; right: -5px; bottom: -5px; padding: 2px 5px;
-  border-radius: 8px; background: #111827; border: 1px solid #59647a;
-  color: #fbbf24; font-size: 10px; font-weight: 800; white-space: nowrap;
-}
+.deploy-btn:disabled { opacity: .38; cursor: default; }
+.toolbar-action { font-family: Arial,sans-serif; }
+.undo-action { color: #fbbf24; }
+.next-unit { color: #f8fafc; font-size: 21px; }
+.next-unit span { position: relative; display: inline-block; }
+.next-unit small { position: absolute; right: -9px; bottom: -2px; font-size: 12px; color: #fbbf24; }
+.end-turn-action { color: #86efac; font-size: 29px; }
+.tower-deploy { margin-left: 0; }
 @media (max-width: 600px) {
-  #deploy-toolbar { top: 6px; left: 6px; right: 6px; }
-  .deploy-btn { width: 42px; height: 42px; }
-  .deploy-btn img { width: 32px; height: 32px; }
-  #deploy-unit-cost, #deploy-tower-cost { font-size: 9px; }
-  #topbar { gap: 5px; padding-left: 7px; padding-right: 7px; }
-  .top-stats { gap: 4px; }
-  #map-economy { font-size: 11px; gap: 5px; padding: 3px 6px; }
+  #topbar { gap: 5px; padding-left: 6px; padding-right: 6px; }
+  .brand { font-size: 14px; }
+  .brand span { display: inline; }
+  .version-chip { display: none; }
+  .chip { font-size: 11px; padding: 3px 6px; }
+  .top-stats { gap: 3px; }
+  #map-economy { font-size: 11px; gap: 4px; padding: 3px 6px; }
   #map-economy span { font-size: 10px; }
+  .top-new-game { width: 34px; height: 34px; flex-basis: 34px; font-size: 23px; }
+  #deploy-toolbar { top: 6px; gap: 5px; }
+  .deploy-btn { width: 40px; height: 40px; }
+  .deploy-btn img { width: 30px; height: 30px; }
 }
-
-/* Compact next-ready-unit control, centered between hiring and tower buttons. */
-.next-unit { position: absolute; left: 50%; transform: translateX(-50%); color: #f3f6fb; font-size: 23px; font-weight: 800; line-height: 1; }
-.next-unit:disabled { opacity: .38; cursor: default; }
-@media (max-width: 600px) { .next-unit { font-size: 21px; } }
+@media (max-width: 370px) {
+  .brand { font-size: 12px; }
+  #round-label { display: none; }
+  #deploy-toolbar { gap: 4px; }
+  .deploy-btn { width: 38px; height: 38px; }
+}

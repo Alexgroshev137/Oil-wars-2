@@ -96,7 +96,7 @@
     // end turn
     els.endTurn.disabled = state.phase !== "player";
     if (els.nextUnit) els.nextUnit.disabled = state.phase !== "player" || !state.cellList.some(k => { const c = state.cells[k]; return c.owner === 0 && c.army && !c.army.moved; });
-    els.endTurn.textContent = state.phase === "over" ? "Игра окончена" : "⏭ Завершить ход";
+    els.endTurn.title = state.phase === "over" ? "Игра окончена" : "Завершить ход";
     if (els.undo) els.undo.disabled = state.phase !== "player" || !state.undoHistory || state.undoHistory.length === 0;
 
     // game over overlay
@@ -458,7 +458,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.13", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.14", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 
