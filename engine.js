@@ -138,60 +138,76 @@
      proportionally to economic power when a component is cut off, and merged when
      components reconnect. */
   OW.syncEconomies = function (state) {
-    const oldMap = state.economyMap || {}, oldFunds = state.economies || {};
+    const oldMap = state.economyMap && typeof state.economyMap === "object" ? state.economyMap : {};
+    const oldFunds = state.economies && typeof state.economies === "object" ? state.economies : {};
     const newMap = {}, newFunds = {};
     for (const player of state.players) {
-      const pid = player.id, unseen = new Set(state.cellList.filter(k => state.cells[k].owner === pid));
+      const pid = player.id;
+      const unseen = new Set(state.cellList.filter(k => state.cells[k] && state.cells[k].owner === pid));
       const components = [];
       while (unseen.size) {
-        const first = unseen.values().next().value, stack = [first], keys = []; unseen.delete(first);
+        const first = unseen.values().next().value, stack = [first], keys = [];
+        unseen.delete(first);
         while (stack.length) {
           const k = stack.pop(); keys.push(k);
           for (const n of OW.neighbors(state, k)) if (unseen.has(n)) { unseen.delete(n); stack.push(n); }
         }
         const anchor = keys.slice().sort()[0];
         const power = keys.reduce((v,k) => v + (state.cells[k].oil ? C().OIL_INCOME : C().NORMAL_INCOME), 0);
-        components.push({ anchor, keys, power });
+        components.push({ anchor, keys, power: Math.max(1, power) });
+        for (const k of keys) newMap[k] = anchor;
       }
-      const oldGroups = {};
+      if (!components.length) { player.gold = 0; continue; }
+
+      // Rebuild every new component from the old component balances. A split
+      // distributes one old balance exactly once, proportionally to economic power.
+      const destinationsByOld = new Map();
       for (const comp of components) for (const k of comp.keys) {
-        const old = oldMap[k]; if (old) (oldGroups[old] ||= []).push(comp);
-      }
-      for (const comp of components) newMap[comp.keys[0]] = comp.anchor;
-      // map every cell to its new component
-      for (const comp of components) for (const k of comp.keys) newMap[k] = comp.anchor;
-      const assigned = new Set();
-      for (const comp of components) {
-        let balance = 0;
-        const oldIds = new Set(comp.keys.map(k => oldMap[k]).filter(Boolean));
-        for (const oldId of oldIds) {
-          if (assigned.has(oldId)) continue;
-          const destinations = components.filter(x => x.keys.some(k => oldMap[k] === oldId));
-          const totalPower = destinations.reduce((v,x) => v + x.power, 0) || 1;
-          const oldBalance = oldFunds[pid + ':' + oldId] || 0;
-          balance += oldBalance * comp.power / totalPower;
-          if (destinations.length === 1) assigned.add(oldId);
+        const oldId = oldMap[k];
+        if (oldId != null) {
+          const set = destinationsByOld.get(String(oldId)) || new Set();
+          set.add(comp.anchor); destinationsByOld.set(String(oldId), set);
         }
-        newFunds[pid + ':' + comp.anchor] = Math.floor(balance * 100) / 100;
       }
-      if (!components.length) player.gold = 0;
+      const componentBalances = new Map(components.map(c => [c.anchor, 0]));
+      let matchedOldBalance = false;
+      for (const [oldId, destinationAnchors] of destinationsByOld.entries()) {
+        const raw = oldFunds[pid + ':' + oldId];
+        if (raw == null || !Number.isFinite(Number(raw))) continue;
+        matchedOldBalance = true;
+        const targets = components.filter(c => destinationAnchors.has(c.anchor));
+        const totalPower = targets.reduce((sum,c) => sum + c.power, 0) || 1;
+        for (const comp of targets) {
+          componentBalances.set(comp.anchor, componentBalances.get(comp.anchor) + Number(raw) * comp.power / totalPower);
+        }
+      }
+
+      // Migrate saves created by older builds where economyMap existed but the
+      // matching per-component treasury did not. Without this, every action
+      // could see a zero/invalid treasury even though player.gold was saved.
+      if (!matchedOldBalance) {
+        const fallback = Number(player.gold);
+        const seed = Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
+        const totalPower = components.reduce((sum,c) => sum + c.power, 0) || 1;
+        for (const comp of components) componentBalances.set(comp.anchor, seed * comp.power / totalPower);
+      }
+      for (const comp of components) {
+        const balance = componentBalances.get(comp.anchor);
+        newFunds[pid + ':' + comp.anchor] = Math.max(0, Math.round((Number.isFinite(balance) ? balance : 0) * 100) / 100);
+      }
+      player.gold = components.reduce((sum,c) => sum + newFunds[pid + ':' + c.anchor], 0);
     }
-    // Initial game: distribute each player's starting gold to their first component.
-    if (!state.economyMap) for (const p of state.players) {
-      const first = state.cellList.find(k => state.cells[k].owner === p.id);
-      if (first) newFunds[p.id + ':' + newMap[first]] = p.gold;
-    }
-    state.economyMap = newMap; state.economies = newFunds;
-    for (const p of state.players) p.gold = Object.keys(newFunds).filter(k => k.startsWith(p.id + ':')).reduce((v,k) => v + newFunds[k], 0);
+    state.economyMap = newMap;
+    state.economies = newFunds;
   };
   OW.goldAt = function(state, pid, key) {
     OW.syncEconomies(state);
-    const anchor = state.economyMap[key]; return anchor ? (state.economies[pid + ':' + anchor] || 0) : 0;
+    const anchor = state.economyMap && state.economyMap[key]; const value = anchor ? Number(state.economies && state.economies[pid + ':' + anchor]) : 0; return Number.isFinite(value) ? Math.max(0, value) : 0;
   };
   OW.changeGoldAt = function(state, pid, key, delta) {
     OW.syncEconomies(state);
     const anchor = state.economyMap[key]; if (!anchor) return;
-    const id = pid + ':' + anchor; state.economies[id] = Math.max(0, (state.economies[id] || 0) + delta);
+    const id = pid + ':' + anchor; const current = Number(state.economies[id]); state.economies[id] = Math.max(0, (Number.isFinite(current) ? current : 0) + delta);
     state.players[pid].gold = Object.keys(state.economies).filter(k => k.startsWith(pid + ':')).reduce((v,k) => v + state.economies[k], 0);
   };
 

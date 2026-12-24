@@ -230,3 +230,6 @@ body {
   #deploy-toolbar { left: 5px; right: 5px; gap: 0; }
   .deploy-btn { width: 38px; height: 38px; }
 }
+
+/* Detailed spearman icon for next ready unit */
+.next-unit-icon img{display:block;width:100%;height:100%;object-fit:contain}

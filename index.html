@@ -13,13 +13,13 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=3.15" />
+  <link rel="stylesheet" href="./style.css?v=3.16" />
 </head>
 <body>
   <div id="app">
     <header id="topbar">
       <div class="brand">🛢 <span>Oil&nbsp;Wars</span></div>
-      <span class="chip version-chip" aria-label="Версия игры">v3.15</span>
+      <span class="chip version-chip" aria-label="Версия игры">v3.16</span>
       <div class="top-stats">
         <span id="round-label" class="chip">Раунд 1</span>
         <div id="map-economy" aria-live="polite"><b id="map-eco-gold">0 🪙</b><span id="map-eco-net">+0 🪙</span></div>
@@ -35,15 +35,7 @@
             <span id="deploy-unit-cost">10 🪙</span>
           </button>
           <button id="btn-undo" class="deploy-btn toolbar-action undo-action" title="Отменить последнее действие" aria-label="Отменить действие" disabled>↶</button>
-          <button id="next-unit" class="deploy-btn toolbar-action next-unit" title="Выбрать следующую армию, которая ещё не ходила" aria-label="Следующий не походивший юнит"><span class="next-unit-icon" aria-hidden="true">
-              <svg viewBox="0 0 32 32" focusable="false">
-                <circle cx="11" cy="5" r="3.2" fill="currentColor"/>
-                <path d="M9 9.2 15.2 10.5 18.5 16.2 15.8 17.8 13.2 13.8 12.1 19.2 18.2 23.8 16.3 26.1 9.1 21.3 7.8 15.5 5.1 19.5 2.8 18 7.1 10.4Z" fill="currentColor"/>
-                <path d="M13.5 11.1 19.1 8.6 21 10.2 15.7 14.2Z" fill="currentColor"/>
-                <path d="M10.2 21.2 7.2 29 4.7 28.1 7.1 20.1M15.9 23.2 20.5 28.2 18.5 30 13.8 25.2" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-                <path d="M21 16h8m-3-3 3 3-3 3" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </span></button>
+          <button id="next-unit" class="deploy-btn toolbar-action next-unit" title="Выбрать следующую армию, которая ещё не ходила" aria-label="Следующий не походивший юнит"><span class="next-unit-icon" aria-hidden="true"><img src="./next-unit.png?v=3.16" alt=""></span></button>
           <button id="btn-end-turn" class="deploy-btn toolbar-action end-turn-action" title="Завершить ход" aria-label="Завершить ход">»</button>
           <button id="deploy-tower" class="deploy-btn tower-deploy" title="Нажмите для выбора строительства; повторное нажатие отменяет режим"><img src="./tower.svg" alt="Башня"><span id="deploy-tower-cost">15 🪙</span></button>
         </nav>
@@ -83,7 +75,7 @@
       <div class="logo">🛢</div>
       <h1>Oil Wars</h1>
       <p class="sub">Hex Strategy · пошаговая стратегия</p>
-      <p class="version-start">Версия игры: <b>3.15</b></p>
+      <p class="version-start">Версия игры: <b>3.16</b></p>
       <p class="desc">8 держав борются за гексагональную карту. Нефтяные провинции приносят <b>10 🪙</b> за раунд — в 10 раз больше обычных! Захватывайте нейтральные земли, стройте башни (15 🪙) и уничтожьте всех соперников или захватите больше половины карты.</p>
       <div class="btn-col">
         <button id="btn-new-game" class="btn primary big">▶ Новая партия</button>
@@ -115,11 +107,11 @@
     </div>
   </div>
 
-  <script src="./util.js?v=3.15"></script>
-  <script src="./mapgen.js?v=3.15"></script>
-  <script src="./engine.js?v=3.15"></script>
-  <script src="./ai.js?v=3.15"></script>
-  <script src="./render.js?v=3.15"></script>
-  <script src="./ui.js?v=3.15"></script>
+  <script src="./util.js?v=3.16"></script>
+  <script src="./mapgen.js?v=3.16"></script>
+  <script src="./engine.js?v=3.16"></script>
+  <script src="./ai.js?v=3.16"></script>
+  <script src="./render.js?v=3.16"></script>
+  <script src="./ui.js?v=3.16"></script>
 </body>
 </html>
