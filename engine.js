@@ -236,6 +236,34 @@
       const c = state.cells[k];
       if (c.owner >= 0) c.owner = ownerMap[c.owner];
     }
+    // Assign a contrasting palette to neighboring empires rather than tying
+    // a fixed hue to a player slot. The ownership map remains unchanged.
+    const adjacency = players.map(() => new Set());
+    for (const k of state.cellList) {
+      const c = state.cells[k]; if (c.owner < 0) continue;
+      for (const n of OW.neighbors(state, k)) {
+        const other = state.cells[n];
+        if (other && other.owner >= 0 && other.owner !== c.owner) {
+          adjacency[c.owner].add(other.owner); adjacency[other.owner].add(c.owner);
+        }
+      }
+    }
+    const candidates = OW.PLAYERS_DEF.map(d => d.color);
+    const assigned = new Set();
+    const order = players.map(p => p.id).sort((a,b) => adjacency[b].size-adjacency[a].size);
+    const rgb = h => [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+    for (const id of order) {
+      const neighbors = [...adjacency[id]].filter(n => assigned.has(n));
+      let best = candidates[0], bestScore = -1;
+      for (const color of candidates) {
+        const [r,g,b] = rgb(color);
+        const score = neighbors.length ? Math.min(...neighbors.map(n => {
+          const [rr,gg,bb] = rgb(players[n].color); return Math.hypot(r-rr,g-gg,b-bb);
+        })) : 999 - Math.abs(candidates.indexOf(color)-id)*.01;
+        if (score > bestScore) { bestScore=score; best=color; }
+      }
+      players[id].color = best; assigned.add(id);
+    }
     for (const cap of map.capitals) {
       const slot = ownerMap[cap.owner];
       const c = map.cells[cap.key];

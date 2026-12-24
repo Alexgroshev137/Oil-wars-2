@@ -1,11 +1,25 @@
 /* Oil Wars — canvas renderer + camera + pointer input (mouse/touch/pinch) */
 (function () {
   const OW = globalThis.OW = globalThis.OW || {};
-  const NEUTRAL_FILL = "#3a4150";
-  const NEUTRAL_STROKE = "#242a36";
-  const OIL_FILL = "#12161f";
-  const OIL_STROKE = "#fbbf24";
-  const BG = "#0b1020";
+  const BG = "#284d5b";
+  const TERRAIN = {
+    plain: "#719B61", desert: "#B7A16F", mountain: "#85827B",
+    forest: "#71958D", special: "#A28B80"
+  };
+  function hash2(q, r) {
+    const v = Math.sin(q * 127.1 + r * 311.7 + q * r * 17.13) * 43758.5453;
+    return v - Math.floor(v);
+  }
+  function terrainAt(q, r) {
+    // Smooth deterministic bands create broad biome patches without changing gameplay cells.
+    const n = Math.sin(q * .31 + r * .17) * .28 + Math.cos(r * .27 - q * .13) * .24 + hash2(q, r) * .48;
+    if (n > .69) return "mountain";
+    if (n > .48) return "forest";
+    if (n < -.36) return "desert";
+    if (n < -.18) return "special";
+    return "plain";
+  }
+  function rgb(hex) { return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)]; }
 
   const R = {
     canvas: null, ctx: null, hooks: {},
@@ -127,41 +141,48 @@
 
   function drawDerrick(ctx, x, y, s, ownerColor) {
     ctx.save();
-    // Ownership marker: a strong colored ring/plate behind the derrick.
-    if (ownerColor) {
-      ctx.fillStyle = ownerColor;
-      ctx.globalAlpha = 0.42;
-      ctx.beginPath(); ctx.arc(x, y + s * 0.02, s * 0.43, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = ownerColor;
-      ctx.lineWidth = Math.max(3, s * 0.12);
-      ctx.beginPath(); ctx.arc(x, y + s * 0.02, s * 0.43, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.strokeStyle = ownerColor || "#fbbf24";
-    ctx.lineWidth = Math.max(2, s * 0.085);
-    ctx.lineCap = "round";
-    const w = s * 0.34, top = y - s * 0.40, bot = y + s * 0.30;
+    const base = ownerColor || "#8b9299";
+    // Wide owner-coloured industrial pad: readable at small zoom levels.
+    ctx.beginPath(); ctx.ellipse(x, y + s*.23, s*.43, s*.20, 0, 0, Math.PI*2);
+    ctx.fillStyle = base; ctx.globalAlpha = .96; ctx.fill();
+    ctx.lineWidth = Math.max(1.5,s*.035); ctx.strokeStyle = "rgba(18,25,29,.9)"; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y+s*.18, s*.34, s*.13, 0, 0, Math.PI*2);
+    ctx.fillStyle = "rgba(20,25,27,.45)"; ctx.fill();
+    // derrick silhouette with cross-bracing and a clear pumpjack head
+    const top=y-s*.48, bot=y+s*.18, half=s*.29;
+    ctx.lineCap="round"; ctx.lineJoin="round";
+    ctx.strokeStyle="#171b1d"; ctx.lineWidth=Math.max(3,s*.075);
     ctx.beginPath();
-    ctx.moveTo(x - w, bot); ctx.lineTo(x, top); ctx.lineTo(x + w, bot);
-    ctx.moveTo(x - w * 0.55, y + s * 0.05); ctx.lineTo(x + w * 0.55, y + s * 0.05);
-    ctx.moveTo(x - w * 0.3, y - s * 0.16); ctx.lineTo(x + w * 0.3, y - s * 0.16);
-    ctx.moveTo(x - w, bot); ctx.lineTo(x + w, bot);
+    ctx.moveTo(x-half,bot); ctx.lineTo(x,top); ctx.lineTo(x+half,bot);
+    ctx.moveTo(x-half*.72,y-s*.02);ctx.lineTo(x+half*.72,y-s*.02);
+    ctx.moveTo(x-half*.48,y-s*.22);ctx.lineTo(x+half*.48,y-s*.22);
+    ctx.moveTo(x-half,bot);ctx.lineTo(x+half,bot);
+    ctx.moveTo(x-half*.68,y+s*.02);ctx.lineTo(x+half*.56,y-s*.28);
+    ctx.moveTo(x+half*.68,y+s*.02);ctx.lineTo(x-half*.56,y-s*.28);
     ctx.stroke();
-    ctx.fillStyle = "#fbbf24";
-    ctx.beginPath(); ctx.arc(x, top, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle="#687176";ctx.lineWidth=Math.max(1.2,s*.022);
+    ctx.beginPath();ctx.moveTo(x-half*.72,y-s*.02);ctx.lineTo(x+half*.72,y-s*.02);ctx.moveTo(x-half*.48,y-s*.22);ctx.lineTo(x+half*.48,y-s*.22);ctx.stroke();
+    // top beam and counterweight
+    ctx.strokeStyle="#171b1d";ctx.lineWidth=Math.max(4,s*.085);
+    ctx.beginPath();ctx.moveTo(x-s*.31,y-s*.43);ctx.lineTo(x+s*.29,y-s*.33);ctx.stroke();
+    ctx.fillStyle="#d2a23b";ctx.beginPath();ctx.arc(x-s*.31,y-s*.43,s*.055,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#252b2e";ctx.fillRect(x+s*.12,y-s*.12,s*.13,s*.28);
+    ctx.strokeStyle="#9aa2a3";ctx.lineWidth=Math.max(1,s*.02);ctx.strokeRect(x+s*.12,y-s*.12,s*.13,s*.28);
     ctx.restore();
   }
 
-  function drawTower(ctx, x, y, s) {
+  function drawTower(ctx, x, y, s, ownerColor) {
     ctx.save();
-    const w=s*0.25, h=s*0.48;
-    ctx.strokeStyle="#525b68"; ctx.lineWidth=Math.max(1.2,s*0.035);
-    ctx.fillStyle="#aeb6c1";
-    ctx.beginPath();
-    ctx.rect(x-w*0.76,y-h*0.52,w*1.52,h*1.1); ctx.fill(); ctx.stroke();
-    ctx.fillStyle="#c7ced7";
-    for(let i=-1;i<=1;i++){ctx.beginPath();ctx.rect(x+i*w*0.52-w*0.18,y-h*0.68,w*0.36,h*0.22);ctx.fill();ctx.stroke();}
-    ctx.fillStyle="#596575";ctx.fillRect(x-s*0.055,y+h*0.12,s*0.11,h*0.46);
+    const w=s*.23,h=s*.43, faction=ownerColor||"#d7dce2";
+    ctx.fillStyle="rgba(10,18,24,.25)";ctx.beginPath();ctx.ellipse(x,y+s*.25,s*.28,s*.11,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#b9c0c3";ctx.strokeStyle="#535d60";ctx.lineWidth=Math.max(1.2,s*.03);
+    ctx.fillRect(x-w,y-h*.35,w*2,h*.95);ctx.strokeRect(x-w,y-h*.35,w*2,h*.95);
+    ctx.fillStyle="#d9ddda";ctx.fillRect(x-w*1.12,y-h*.55,w*2.24,h*.22);ctx.strokeRect(x-w*1.12,y-h*.55,w*2.24,h*.22);
+    for(let i=-1;i<=1;i++){ctx.fillStyle="#707a7d";ctx.fillRect(x+i*w*.62-w*.14,y-h*.66,w*.28,h*.16);}
+    ctx.fillStyle="#465155";ctx.fillRect(x-s*.045,y+h*.08,s*.09,h*.5);
+    // small faction pennant
+    ctx.strokeStyle="#30393c";ctx.lineWidth=Math.max(1,s*.018);ctx.beginPath();ctx.moveTo(x+w*.82,y-h*.58);ctx.lineTo(x+w*.82,y-h*1.02);ctx.stroke();
+    ctx.fillStyle=faction;ctx.beginPath();ctx.moveTo(x+w*.84,y-h*1.0);ctx.lineTo(x+w*1.48,y-h*.86);ctx.lineTo(x+w*.84,y-h*.7);ctx.closePath();ctx.fill();
     ctx.restore();
   }
 
@@ -311,16 +332,16 @@
         ? state.players[edge.neighborOwner].color : colorA;
       // A restrained dark halo keeps the line legible over every terrain color.
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = "rgba(5,9,18,0.82)";
-      ctx.lineWidth = Math.max(2.4, size * 0.075);
+      ctx.strokeStyle = "rgba(25,34,32,0.72)";
+      ctx.lineWidth = Math.max(2.0, size * 0.062);
       ctx.stroke();
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
       const gradient = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
       gradient.addColorStop(0, colorA);
       gradient.addColorStop(1, colorB);
       ctx.strokeStyle = gradient;
-      ctx.globalAlpha = 0.92;
-      ctx.lineWidth = Math.max(1.25, size * 0.038);
+      ctx.globalAlpha = 0.94;
+      ctx.lineWidth = Math.max(1.5, size * 0.043);
       ctx.stroke();
     }
     ctx.restore();
@@ -342,26 +363,32 @@
       const p = OW.hex.pixel(c.q, c.r, OW.C.BASE_HEX);
       const sp = toScreen(p.x, p.y);
       const owner = c.owner >= 0 ? state.players[c.owner] : null;
-      // fill
+      // Illustrated terrain first; the political tint is layered above it at 55%.
+      const biome = terrainAt(c.q, c.r);
       hexPath(ctx, sp.x, sp.y, s * 0.96);
-      if (c.oil) ctx.fillStyle = OIL_FILL;
-      else if (owner) ctx.fillStyle = shade(owner.color, 0.55);
-      else ctx.fillStyle = NEUTRAL_FILL;
-      ctx.fill();
-      // Hex mesh is intentionally subdued; political borders are drawn separately.
-      hexPath(ctx, sp.x, sp.y, s * 0.96);
-      if (c.oil) { ctx.strokeStyle = "rgba(251,191,36,0.52)"; ctx.lineWidth = Math.max(0.9, s * 0.025); }
-      else { ctx.strokeStyle = owner ? "rgba(220,230,245,0.10)" : "rgba(125,140,165,0.18)"; ctx.lineWidth = Math.max(0.65, s * 0.018); }
-      ctx.stroke();
-      // owner inner tint ring for oil provinces so ownership is visible
-      if (c.oil && owner) {
-        hexPath(ctx, sp.x, sp.y, s * 0.80);
-        ctx.strokeStyle = owner.color;
-        ctx.globalAlpha = 0.5;
-        ctx.lineWidth = Math.max(1.4, s * 0.05);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
+      ctx.fillStyle = TERRAIN[biome]; ctx.fill();
+      ctx.save(); hexPath(ctx,sp.x,sp.y,s*.96);ctx.clip();
+      const seed=hash2(c.q,c.r);
+      // painted terrain details are deliberately restrained so pieces remain legible
+      if (biome === "forest") {
+        for(let i=0;i<3;i++){const dx=(hash2(c.q+i+2,c.r)*.62-.31)*s,dy=(hash2(c.q,c.r+i+5)*.42-.21)*s;
+          ctx.fillStyle=i%2?"#416f55":"#315d49";ctx.beginPath();ctx.arc(sp.x+dx,sp.y+dy,s*.13,0,Math.PI*2);ctx.fill();
+          ctx.fillStyle="#8da77a";ctx.beginPath();ctx.arc(sp.x+dx-s*.035,sp.y+dy-s*.035,s*.045,0,Math.PI*2);ctx.fill();}
+      } else if (biome === "mountain") {
+        ctx.fillStyle="#777a78";ctx.beginPath();ctx.moveTo(sp.x-s*.42,sp.y+s*.22);ctx.lineTo(sp.x-s*.08,sp.y-s*.34);ctx.lineTo(sp.x+s*.28,sp.y+s*.22);ctx.closePath();ctx.fill();
+        ctx.fillStyle="#d9d8ce";ctx.beginPath();ctx.moveTo(sp.x-s*.08,sp.y-s*.34);ctx.lineTo(sp.x+s*.04,sp.y-s*.13);ctx.lineTo(sp.x-s*.02,sp.y-s*.16);ctx.lineTo(sp.x-s*.13,sp.y-s*.08);ctx.closePath();ctx.fill();
+      } else if (biome === "desert") {
+        ctx.strokeStyle="rgba(112,82,45,.28)";ctx.lineWidth=Math.max(1,s*.018);ctx.beginPath();ctx.moveTo(sp.x-s*.35,sp.y+s*.08);ctx.quadraticCurveTo(sp.x,sp.y-s*.08,sp.x+s*.36,sp.y+s*.02);ctx.stroke();
+        if(seed>.55){ctx.strokeStyle="#55784a";ctx.lineWidth=Math.max(1,s*.025);ctx.beginPath();ctx.moveTo(sp.x+s*.18,sp.y+s*.2);ctx.lineTo(sp.x+s*.18,sp.y-s*.12);ctx.moveTo(sp.x+s*.18,sp.y);ctx.lineTo(sp.x+s*.08,sp.y-s*.07);ctx.stroke();}
+      } else {
+        ctx.fillStyle="rgba(245,231,173,.16)";ctx.beginPath();ctx.arc(sp.x-s*.2,sp.y-s*.18,s*.07,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle="rgba(55,91,55,.24)";ctx.lineWidth=Math.max(1,s*.018);ctx.beginPath();ctx.moveTo(sp.x-s*.3,sp.y+s*.18);ctx.lineTo(sp.x+s*.26,sp.y-s*.14);ctx.stroke();
       }
+      ctx.restore();
+      if (owner) { hexPath(ctx,sp.x,sp.y,s*.96);ctx.fillStyle=owner.color;ctx.globalAlpha=.55;ctx.fill();ctx.globalAlpha=1; }
+      // Subtle cell grid, stronger only on the edge of the playable tile.
+      hexPath(ctx, sp.x, sp.y, s * 0.96);
+      ctx.strokeStyle = "rgba(31,43,38,.22)"; ctx.lineWidth = Math.max(.7,s*.018); ctx.stroke();
     }
 
     // Draw only the outer borders of each connected state component.
@@ -374,7 +401,7 @@
       const sp = toScreen(p.x, p.y);
       const owner = c.owner >= 0 ? state.players[c.owner] : null;
       if (c.oil) drawDerrick(ctx, sp.x, sp.y, s, owner ? owner.color : null);
-      if (c.tower && owner) drawTower(ctx, sp.x, sp.y, s);
+      if (c.tower && owner) drawTower(ctx, sp.x, sp.y, s, owner.color);
       if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color, t);
     }
 
