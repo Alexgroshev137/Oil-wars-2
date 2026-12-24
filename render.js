@@ -150,7 +150,7 @@
     ctx.fillStyle = "rgba(20,25,27,.45)"; ctx.fill();
     // Taller derrick: increase only its vertical silhouette by 25%; keep the pad unchanged.
     ctx.translate(0, y);
-    ctx.scale(1, 1.25);
+    ctx.scale(1, 1.50);
     const top=-s*.48, bot=s*.18, half=s*.29;
     ctx.lineCap="round"; ctx.lineJoin="round";
     ctx.strokeStyle="#171b1d"; ctx.lineWidth=Math.max(3,s*.075);
@@ -321,6 +321,36 @@
     return edges;
   }
 
+  // Oil provinces receive a matte petroleum-black perimeter. Where an oil
+  // hex touches another player's territory, leave that shared edge to the
+  // brighter silver political border drawn immediately afterwards.
+  function drawOilCellBorders(ctx, state, size) {
+    const edgeCorners = [[0,1],[5,0],[4,5],[3,4],[2,3],[1,2]];
+    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const key of state.cellList) {
+      const cell = state.cells[key];
+      if (!cell || !cell.oil) continue;
+      const center = OW.hex.pixel(cell.q, cell.r, OW.C.BASE_HEX);
+      const corners = OW.hex.corners(center.x, center.y, OW.C.BASE_HEX * 0.96);
+      const neighbors = OW.hex.neighbors(cell.q, cell.r);
+      for (let d = 0; d < 6; d++) {
+        const neighbor = state.cells[neighbors[d].key];
+        // Political borders between two different owners stay silver.
+        if (neighbor && cell.owner >= 0 && neighbor.owner >= 0 && cell.owner !== neighbor.owner) continue;
+        const pair = edgeCorners[d];
+        const a = toScreen(corners[pair[0]].x, corners[pair[0]].y);
+        const b = toScreen(corners[pair[1]].x, corners[pair[1]].y);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = "rgba(8,10,11,0.96)";
+        ctx.lineWidth = Math.max(3.4, size * 0.105); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = "rgba(49,56,59,0.98)";
+        ctx.lineWidth = Math.max(2.2, size * 0.067); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawTerritoryBorders(ctx, state, size) {
     const edges = getTerritoryEdges(state);
     ctx.save();
@@ -333,18 +363,18 @@
       // and a narrow highlight. Shared player borders are drawn once by getTerritoryEdges.
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
       ctx.strokeStyle = "rgba(12,19,25,0.88)";
-      ctx.lineWidth = Math.max(2.8, size * 0.082);
+      ctx.lineWidth = Math.max(3.6, size * 0.107);
       ctx.stroke();
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
       const gradient = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-      gradient.addColorStop(0, "#78858d");
-      gradient.addColorStop(0.22, "#e4e9ec");
-      gradient.addColorStop(0.5, "#aeb9c0");
-      gradient.addColorStop(0.78, "#f4f6f7");
-      gradient.addColorStop(1, "#87949c");
+      gradient.addColorStop(0, "#aebbc3");
+      gradient.addColorStop(0.22, "#ffffff");
+      gradient.addColorStop(0.5, "#dce4e9");
+      gradient.addColorStop(0.78, "#ffffff");
+      gradient.addColorStop(1, "#b7c4cc");
       ctx.strokeStyle = gradient;
       ctx.globalAlpha = 1;
-      ctx.lineWidth = Math.max(1.9, size * 0.052);
+      ctx.lineWidth = Math.max(2.5, size * 0.068);
       ctx.stroke();
     }
     ctx.restore();
@@ -394,6 +424,8 @@
       ctx.strokeStyle = "rgba(31,43,38,.22)"; ctx.lineWidth = Math.max(.7,s*.018); ctx.stroke();
     }
 
+    // Oil-cell perimeter first; silver political borders take precedence on shared edges.
+    drawOilCellBorders(ctx, state, s);
     // Draw only the outer borders of each connected state component.
     drawTerritoryBorders(ctx, state, s);
 
