@@ -59,7 +59,7 @@
   function update(state) {
     const p0 = state.players[0];
     els.roundLabel.textContent = "Раунд " + state.round;
-    els.saveNote.textContent = "Автосохранение ✓";
+    if (els.saveNote) els.saveNote.textContent = "Автосохранение ✓";
     if (state.phase === "over") clearRecentGame();
 
     // Compact economy indicator follows the connected territory containing the selected cell.
@@ -458,7 +458,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.16", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.17", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 
