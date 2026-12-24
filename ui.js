@@ -95,6 +95,7 @@
 
     // end turn
     els.endTurn.disabled = state.phase !== "player";
+    if (els.nextUnit) els.nextUnit.disabled = state.phase !== "player" || !state.cellList.some(k => { const c = state.cells[k]; return c.owner === 0 && c.army && !c.army.moved; });
     els.endTurn.textContent = state.phase === "over" ? "Игра окончена" : "⏭ Завершить ход";
     if (els.undo) els.undo.disabled = state.phase !== "player" || !state.undoHistory || state.undoHistory.length === 0;
 
@@ -282,7 +283,7 @@
       map: $("map"), toast: $("toast"), saveNote: $("save-note"),
       roundLabel: $("round-label"),
       endTurn: $("btn-end-turn"), undo: $("btn-undo"), newGame: $("btn-new"),
-      deployToolbar: $("deploy-toolbar"),
+      deployToolbar: $("deploy-toolbar"), nextUnit: $("next-unit"),
       deployUnit: $("deploy-unit"), deployUnitImg: $("deploy-unit-img"), deployUnitName: $("deploy-unit-cost"), deployTower: $("deploy-tower"), deployTowerCost: $("deploy-tower-cost"),
       mapEcoGold: $("map-eco-gold"), mapEcoNet: $("map-eco-net"),
       provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
@@ -303,6 +304,28 @@
       els.deployTower.classList.toggle("active", deployMode === "tower");
       if (els.deployTowerCost) els.deployTowerCost.textContent = OW.C.TOWER_COST + " 🪙";
     }
+    els.nextUnit.addEventListener("click", () => {
+      const s = OW.state;
+      if (!s || s.phase !== "player") return;
+      const ready = s.cellList.filter(k => { const c = s.cells[k]; return c.owner === 0 && c.army && !c.army.moved; });
+      if (!ready.length) { toast("Все ваши юниты уже походили"); update(s); return; }
+      const currentIndex = s.selected ? s.cellList.indexOf(s.selected) : -1;
+      let nextKey = null;
+      for (let step = 1; step <= s.cellList.length; step++) {
+        const key = s.cellList[(currentIndex + step + s.cellList.length) % s.cellList.length];
+        if (ready.includes(key)) { nextKey = key; break; }
+      }
+      if (!nextKey) nextKey = ready[0];
+      deployMode = null;
+      deployStrength = 1;
+      s.deployMode = null;
+      s.selected = nextKey;
+      s.hover = null;
+      refreshDeployControl();
+      OW.render.focusCell(nextKey);
+      update(s);
+    });
+
     els.deployUnit.addEventListener("click", () => {
       if (!OW.state || OW.state.phase !== "player") return;
       deployStrength = deployMode === null || deployMode === "tower" ? 1 : (deployStrength % 4) + 1;
@@ -435,7 +458,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.12", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.13", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 

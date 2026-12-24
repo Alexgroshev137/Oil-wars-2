@@ -625,6 +625,16 @@
     },
     resize,
     fit,
+    focusCell(key) {
+      const cell = OW.state && OW.state.cells[key];
+      if (!cell || !R.W || !R.H) return false;
+      const point = OW.hex.pixel(cell.q, cell.r, OW.C.BASE_HEX);
+      R.view.ox = R.W / 2 - point.x * R.view.scale;
+      R.view.oy = R.H / 2 - point.y * R.view.scale;
+      clampCamera();
+      requestDraw();
+      return true;
+    },
     setState() { R.bounds = null; fit(); requestDraw(); },
     // Redraw on demand; a lightweight 20 fps loop runs only while player units can move.
     redraw() { requestDraw(); },

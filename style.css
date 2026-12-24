@@ -218,3 +218,8 @@ body {
   #map-economy { font-size: 11px; gap: 5px; padding: 3px 6px; }
   #map-economy span { font-size: 10px; }
 }
+
+/* Compact next-ready-unit control, centered between hiring and tower buttons. */
+.next-unit { position: absolute; left: 50%; transform: translateX(-50%); color: #f3f6fb; font-size: 23px; font-weight: 800; line-height: 1; }
+.next-unit:disabled { opacity: .38; cursor: default; }
+@media (max-width: 600px) { .next-unit { font-size: 21px; } }

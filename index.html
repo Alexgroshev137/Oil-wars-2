@@ -13,13 +13,13 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=3.12" />
+  <link rel="stylesheet" href="./style.css?v=3.13" />
 </head>
 <body>
   <div id="app">
     <header id="topbar">
       <div class="brand">🛢 <span>Oil&nbsp;Wars</span></div>
-      <span class="chip version-chip" aria-label="Версия игры">v3.12</span>
+      <span class="chip version-chip" aria-label="Версия игры">v3.13</span>
       <div class="top-stats">
         <span id="round-label" class="chip">Раунд 1</span>
         <div id="map-economy" aria-live="polite"><b id="map-eco-gold">0 🪙</b><span id="map-eco-net">+0 🪙</span></div>
@@ -34,11 +34,12 @@
     <main id="main">
       <div id="map-wrap">
         <canvas id="map"></canvas>
-        <nav id="deploy-toolbar" aria-label="Найм войск и строительство башен">
+        <nav id="deploy-toolbar" aria-label="Найм войск, выбор следующего юнита и строительство башен">
           <button id="deploy-unit" class="deploy-btn unit-deploy" title="Нажмите для найма; повторные нажатия переключают тип войска">
             <img id="deploy-unit-img" src="./peasant.png" alt="Крестьянин">
             <span id="deploy-unit-cost">10 🪙</span>
           </button>
+          <button id="next-unit" class="deploy-btn next-unit" title="Выбрать следующую армию, которая ещё не ходила" aria-label="Следующий юнит"><span aria-hidden="true">⏭</span></button>
           <button id="deploy-tower" class="deploy-btn tower-deploy" title="Нажмите для выбора строительства; повторное нажатие отменяет режим"><img src="./tower.svg" alt="Башня"><span id="deploy-tower-cost">15 🪙</span></button>
         </nav>
         <div id="toast"></div>
@@ -77,7 +78,7 @@
       <div class="logo">🛢</div>
       <h1>Oil Wars</h1>
       <p class="sub">Hex Strategy · пошаговая стратегия</p>
-      <p class="version-start">Версия игры: <b>3.12</b></p>
+      <p class="version-start">Версия игры: <b>3.13</b></p>
       <p class="desc">8 держав борются за гексагональную карту. Нефтяные провинции приносят <b>10 🪙</b> за раунд — в 10 раз больше обычных! Захватывайте нейтральные земли, стройте башни (15 🪙) и уничтожьте всех соперников или захватите больше половины карты.</p>
       <div class="btn-col">
         <button id="btn-new-game" class="btn primary big">▶ Новая партия</button>
@@ -109,11 +110,11 @@
     </div>
   </div>
 
-  <script src="./util.js?v=3.12"></script>
-  <script src="./mapgen.js?v=3.12"></script>
-  <script src="./engine.js?v=3.12"></script>
-  <script src="./ai.js?v=3.12"></script>
-  <script src="./render.js?v=3.12"></script>
-  <script src="./ui.js?v=3.12"></script>
+  <script src="./util.js?v=3.13"></script>
+  <script src="./mapgen.js?v=3.13"></script>
+  <script src="./engine.js?v=3.13"></script>
+  <script src="./ai.js?v=3.13"></script>
+  <script src="./render.js?v=3.13"></script>
+  <script src="./ui.js?v=3.13"></script>
 </body>
 </html>
