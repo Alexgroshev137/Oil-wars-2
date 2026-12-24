@@ -148,26 +148,28 @@
     ctx.lineWidth = Math.max(1.5,s*.035); ctx.strokeStyle = "rgba(18,25,29,.9)"; ctx.stroke();
     ctx.beginPath(); ctx.ellipse(x, y+s*.18, s*.34, s*.13, 0, 0, Math.PI*2);
     ctx.fillStyle = "rgba(20,25,27,.45)"; ctx.fill();
-    // derrick silhouette with cross-bracing and a clear pumpjack head
-    const top=y-s*.48, bot=y+s*.18, half=s*.29;
+    // Taller derrick: increase only its vertical silhouette by 25%; keep the pad unchanged.
+    ctx.translate(0, y);
+    ctx.scale(1, 1.25);
+    const top=-s*.48, bot=s*.18, half=s*.29;
     ctx.lineCap="round"; ctx.lineJoin="round";
     ctx.strokeStyle="#171b1d"; ctx.lineWidth=Math.max(3,s*.075);
     ctx.beginPath();
     ctx.moveTo(x-half,bot); ctx.lineTo(x,top); ctx.lineTo(x+half,bot);
-    ctx.moveTo(x-half*.72,y-s*.02);ctx.lineTo(x+half*.72,y-s*.02);
-    ctx.moveTo(x-half*.48,y-s*.22);ctx.lineTo(x+half*.48,y-s*.22);
+    ctx.moveTo(x-half*.72,-s*.02);ctx.lineTo(x+half*.72,-s*.02);
+    ctx.moveTo(x-half*.48,-s*.22);ctx.lineTo(x+half*.48,-s*.22);
     ctx.moveTo(x-half,bot);ctx.lineTo(x+half,bot);
-    ctx.moveTo(x-half*.68,y+s*.02);ctx.lineTo(x+half*.56,y-s*.28);
-    ctx.moveTo(x+half*.68,y+s*.02);ctx.lineTo(x-half*.56,y-s*.28);
+    ctx.moveTo(x-half*.68,s*.02);ctx.lineTo(x+half*.56,-s*.28);
+    ctx.moveTo(x+half*.68,s*.02);ctx.lineTo(x-half*.56,-s*.28);
     ctx.stroke();
     ctx.strokeStyle="#687176";ctx.lineWidth=Math.max(1.2,s*.022);
-    ctx.beginPath();ctx.moveTo(x-half*.72,y-s*.02);ctx.lineTo(x+half*.72,y-s*.02);ctx.moveTo(x-half*.48,y-s*.22);ctx.lineTo(x+half*.48,y-s*.22);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-half*.72,-s*.02);ctx.lineTo(x+half*.72,-s*.02);ctx.moveTo(x-half*.48,-s*.22);ctx.lineTo(x+half*.48,-s*.22);ctx.stroke();
     // top beam and counterweight
     ctx.strokeStyle="#171b1d";ctx.lineWidth=Math.max(4,s*.085);
-    ctx.beginPath();ctx.moveTo(x-s*.31,y-s*.43);ctx.lineTo(x+s*.29,y-s*.33);ctx.stroke();
-    ctx.fillStyle="#d2a23b";ctx.beginPath();ctx.arc(x-s*.31,y-s*.43,s*.055,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#252b2e";ctx.fillRect(x+s*.12,y-s*.12,s*.13,s*.28);
-    ctx.strokeStyle="#9aa2a3";ctx.lineWidth=Math.max(1,s*.02);ctx.strokeRect(x+s*.12,y-s*.12,s*.13,s*.28);
+    ctx.beginPath();ctx.moveTo(x-s*.31,-s*.43);ctx.lineTo(x+s*.29,-s*.33);ctx.stroke();
+    ctx.fillStyle="#d2a23b";ctx.beginPath();ctx.arc(x-s*.31,-s*.43,s*.055,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#252b2e";ctx.fillRect(x+s*.12,-s*.12,s*.13,s*.28);
+    ctx.strokeStyle="#9aa2a3";ctx.lineWidth=Math.max(1,s*.02);ctx.strokeRect(x+s*.12,-s*.12,s*.13,s*.28);
     ctx.restore();
   }
 
@@ -327,21 +329,22 @@
     for (const edge of edges) {
       const a = toScreen(edge.a.x, edge.a.y);
       const b = toScreen(edge.b.x, edge.b.y);
-      const colorA = state.players[edge.owner] && state.players[edge.owner].color || "#d7e2f0";
-      const colorB = edge.neighborOwner !== null && state.players[edge.neighborOwner]
-        ? state.players[edge.neighborOwner].color : colorA;
-      // A restrained dark halo keeps the line legible over every terrain color.
+      // Metallic silver territory edge: dark bevel underneath, bright steel centre,
+      // and a narrow highlight. Shared player borders are drawn once by getTerritoryEdges.
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = "rgba(25,34,32,0.72)";
-      ctx.lineWidth = Math.max(2.0, size * 0.062);
+      ctx.strokeStyle = "rgba(12,19,25,0.88)";
+      ctx.lineWidth = Math.max(2.8, size * 0.082);
       ctx.stroke();
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
       const gradient = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-      gradient.addColorStop(0, colorA);
-      gradient.addColorStop(1, colorB);
+      gradient.addColorStop(0, "#78858d");
+      gradient.addColorStop(0.22, "#e4e9ec");
+      gradient.addColorStop(0.5, "#aeb9c0");
+      gradient.addColorStop(0.78, "#f4f6f7");
+      gradient.addColorStop(1, "#87949c");
       ctx.strokeStyle = gradient;
-      ctx.globalAlpha = 0.94;
-      ctx.lineWidth = Math.max(1.5, size * 0.043);
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = Math.max(1.9, size * 0.052);
       ctx.stroke();
     }
     ctx.restore();

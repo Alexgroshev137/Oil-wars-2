@@ -12,9 +12,15 @@
   // A tiny timestamp (not another game save) lets a recently backgrounded PWA
   // reopen straight into its existing autosave if iOS reloads the page.
   const RECENT_GAME_KEY = "oilwars.recent-game.v1";
-  const RECENT_GAME_TTL = 30 * 60 * 1000; // 30 minutes
+  const RECENT_GAME_TTL = 20 * 60 * 1000; // 20 minutes
   function markRecentGame() {
-    try { localStorage.setItem(RECENT_GAME_KEY, String(Date.now())); } catch (e) {}
+    try {
+      const now = Date.now();
+      const previous = Number(localStorage.getItem(RECENT_GAME_KEY));
+      // visibilitychange + pagehide may fire together; avoid duplicate writes.
+      if (previous && now - previous < 5000) return;
+      localStorage.setItem(RECENT_GAME_KEY, String(now));
+    } catch (e) {}
   }
   function clearRecentGame() {
     try { localStorage.removeItem(RECENT_GAME_KEY); } catch (e) {}
@@ -55,7 +61,6 @@
     els.roundLabel.textContent = "Раунд " + state.round;
     els.saveNote.textContent = "Автосохранение ✓";
     if (state.phase === "over") clearRecentGame();
-    else markRecentGame();
 
     // Compact economy indicator follows the connected territory containing the selected cell.
     renderMapEconomy(state);
@@ -253,10 +258,24 @@
   /* ---------------- boot ---------------- */
   window.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden && OW.state && OW.state.phase !== "over") markRecentGame();
+      if (document.hidden && OW.state && OW.state.phase !== "over" && !els.startOverlay.classList.contains("show")) {
+        // One tiny timestamp write on backgrounding; the game snapshot is untouched.
+        markRecentGame();
+      } else if (!document.hidden && OW.state && OW.state.phase !== "over") {
+        if (hasRecentGame()) {
+          // Refresh the timestamp only on return, so another short absence resumes cleanly.
+          markRecentGame();
+          els.startOverlay.classList.remove("show");
+        } else {
+          deployMode = null;
+          OW.state.deployMode = null;
+          refreshDeployControl();
+          els.startOverlay.classList.add("show");
+        }
+      }
     });
     window.addEventListener("pagehide", () => {
-      if (OW.state && OW.state.phase !== "over") markRecentGame();
+      if (OW.state && OW.state.phase !== "over" && !els.startOverlay.classList.contains("show")) markRecentGame();
     });
 
     els = {
@@ -416,7 +435,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.10", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=3.11", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 
@@ -432,12 +451,16 @@
         deployStrength = 1;
         saved.deployMode = null;
         refreshDeployControl();
+        markRecentGame();
         els.startOverlay.classList.remove("show");
         lastLogLen = -1;
         update(saved);
+      } else {
+        els.startOverlay.classList.add("show");
       }
     } else {
       clearRecentGame();
+      els.startOverlay.classList.add("show");
     }
   });
 })();
