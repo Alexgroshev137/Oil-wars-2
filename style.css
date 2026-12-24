@@ -182,54 +182,45 @@ body {
   .panel { padding: 10px; }
 }
 
-/* ---------- compact floating action row ---------- */
+/* ---------- floating controls: three actions above, recruit/build at bottom corners ---------- */
 #deploy-toolbar {
-  position: absolute; z-index: 5; top: 7px; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 0;
-  left: 7px; right: 7px; transform: none; width: auto; max-width: none; pointer-events: none;
+  position: absolute; z-index: 5; inset: 0;
+  pointer-events: none;
 }
 .deploy-btn {
-  pointer-events: auto; position: relative; width: 43px; height: 42px;
-  display: grid; place-items: center; flex: 0 0 auto;
-  border: 1px solid rgba(255,255,255,.22); border-radius: 9px;
-  background: rgba(18,27,48,.92); color: #f3f6fb; cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0,0,0,.3); font-size: 24px; font-weight: 800; line-height: 1;
+  pointer-events: auto; position: absolute; width: 50px; height: 48px;
+  display: grid; place-items: center;
+  border: 1px solid rgba(255,255,255,.22); border-radius: 10px;
+  background: rgba(18,27,48,.94); color: #f3f6fb; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.34); font-size: 28px; font-weight: 800; line-height: 1;
 }
-.deploy-btn img { width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
+.deploy-btn img { width: 37px; height: 37px; object-fit: contain; pointer-events: none; }
 #deploy-unit-cost, #deploy-tower-cost {
   position: absolute; right: -4px; bottom: -5px; padding: 1px 4px;
   border-radius: 7px; background: #111827; border: 1px solid #59647a;
-  color: #fbbf24; font-size: 9px; font-weight: 800; white-space: nowrap;
+  color: #fbbf24; font-size: 10px; font-weight: 800; white-space: nowrap;
 }
 .deploy-btn.active { border: 2px solid var(--accent); background: rgba(58,45,18,.95); box-shadow: 0 0 0 2px rgba(251,191,36,.18); }
 .deploy-btn:disabled { opacity: .38; cursor: default; }
 .toolbar-action { font-family: Arial,sans-serif; }
-.undo-action { color: #fbbf24; }
-.next-unit { color: #f8fafc; }
-.next-unit-icon { display: grid; place-items: center; width: 31px; height: 31px; }
-.next-unit-icon svg { width: 31px; height: 31px; display: block; }
-.end-turn-action { color: #86efac; font-size: 29px; }
-.tower-deploy { margin-left: 0; }
+.undo-action { left: 4%; top: 8px; color: #fbbf24; }
+.next-unit { left: 50%; top: 8px; transform: translateX(-50%); color: #f8fafc; }
+.next-unit-icon { display: grid; place-items: center; width: 36px; height: 36px; }
+.next-unit-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.end-turn-action { right: 4%; top: 8px; color: #86efac; font-size: 33px; }
+.unit-deploy { left: 12px; bottom: 12px; }
+.tower-deploy { right: 12px; bottom: 12px; }
 @media (max-width: 600px) {
-  #topbar { gap: 5px; padding-left: 6px; padding-right: 6px; }
-  .brand { font-size: 14px; }
-  .brand span { display: inline; }
-  .version-chip { display: inline-flex; font-size: 9px; padding: 3px 5px; }
-  .chip { font-size: 11px; padding: 3px 6px; }
-  .top-stats { gap: 3px; }
-  #map-economy { font-size: 11px; gap: 4px; padding: 3px 6px; }
-  #map-economy span { font-size: 10px; }
-  .top-new-game { width: 34px; height: 34px; flex-basis: 34px; font-size: 23px; }
-  #deploy-toolbar { top: 6px; left: 7px; right: 7px; gap: 0; }
-  .deploy-btn { width: 40px; height: 40px; }
-  .deploy-btn img { width: 30px; height: 30px; }
+  .deploy-btn { width: 46px; height: 46px; }
+  .deploy-btn img { width: 35px; height: 35px; }
+  .undo-action, .end-turn-action, .next-unit { top: 8px; }
+  .unit-deploy { left: 10px; bottom: 10px; }
+  .tower-deploy { right: 10px; bottom: 10px; }
 }
 @media (max-width: 370px) {
-  .brand { font-size: 12px; }
-  #round-label { display: none; }
-  #deploy-toolbar { left: 5px; right: 5px; gap: 0; }
-  .deploy-btn { width: 38px; height: 38px; }
+  .deploy-btn { width: 44px; height: 44px; }
+  .undo-action { left: 3%; }
+  .end-turn-action { right: 3%; }
+  .unit-deploy { left: 8px; bottom: 8px; }
+  .tower-deploy { right: 8px; bottom: 8px; }
 }
-
-/* Detailed spearman icon for next ready unit */
-.next-unit-icon img{display:block;width:100%;height:100%;object-fit:contain}
