@@ -498,9 +498,13 @@
       const group = [], stack = [first]; seen.add(firstKey);
       while (stack.length) {
         const o = stack.pop(); group.push(o);
-        for (const [dq,dr] of dirs) {
-          const k = OW.hex.key(o.q+dq,o.r+dr), n = byKey.get(k);
-          if (n && n.type === type && !seen.has(k)) { seen.add(k); stack.push(n); }
+        // Mountains/cliffs are rendered as independent hex modules.
+        // Water remains grouped so adjacent lake cells form one continuous lake.
+        if (type === "water") {
+          for (const [dq,dr] of dirs) {
+            const k = OW.hex.key(o.q+dq,o.r+dr), n = byKey.get(k);
+            if (n && n.type === type && !seen.has(k)) { seen.add(k); stack.push(n); }
+          }
         }
       }
       const points = group.map(o => { const p=OW.hex.pixel(o.q,o.r,OW.C.BASE_HEX); return toScreen(p.x,p.y); });
@@ -577,19 +581,32 @@
         ctx.fillStyle=g;ctx.fillRect(minX,minY,maxX-minX,maxY-minY);
         // One illustrated massif per connected obstacle group. The procedural
         // map generation is unchanged; only the rendering varies by group seed.
-        const mountainSprites=R.sprites.mountains || [];
-        const mountainSprite=mountainSprites.length ? mountainSprites[Math.floor(hash2(group[0].q,group[0].r)*mountainSprites.length)] : null;
-        if(mountainSprite && mountainSprite.complete && mountainSprite.naturalWidth){
-          const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
-          const iw=Math.max(size*2.7,(maxX-minX)+size*1.25), ih=iw*mountainSprite.naturalHeight/mountainSprite.naturalWidth;
-          ctx.globalAlpha=.96;ctx.drawImage(mountainSprite,cx-iw/2,cy-ih*.62,iw,ih);ctx.globalAlpha=1;
-        } else {
-          const step=size*.72,ridge=[];
-          for(let x=minX-size;x<=maxX+size;x+=step){const h=size*(.35+hash2(Math.round(x/step),group[0].q+group[0].r)*.62);ridge.push({x,y:minY+size*.95-h});}
-          ctx.beginPath();ctx.moveTo(ridge[0].x,maxY+size);ctx.lineTo(ridge[0].x,ridge[0].y);
-          for(let i=1;i<ridge.length;i++)ctx.lineTo(ridge[i].x,ridge[i].y);
-          ctx.lineTo(ridge[ridge.length-1].x,maxY+size);ctx.closePath();
-          const rock=ctx.createLinearGradient(minX,minY,maxX,maxY);rock.addColorStop(0,'#d0d0c8');rock.addColorStop(.35,'#858d8d');rock.addColorStop(1,'#465158');ctx.fillStyle=rock;ctx.fill();
+        // One low-poly mountain module per hex: faceted peaks stay inside
+        // their own cell footprint instead of spanning several provinces.
+        for (const o of group) {
+          const p=OW.hex.pixel(o.q,o.r,OW.C.BASE_HEX), sp=toScreen(p.x,p.y);
+          const cx=sp.x, cy=sp.y-size*.06, s0=size*.92;
+          const seed=hash2(o.q,o.r);
+          const peakCount=seed>.66?2:1;
+          const peaks=peakCount===2
+            ? [{x:cx-s0*.27,y:cy-s0*(.78+seed*.12),w:s0*.48,h:s0*.78},{x:cx+s0*.25,y:cy-s0*(.52+seed*.12),w:s0*.43,h:s0*.56}]
+            : [{x:cx+(seed-.5)*s0*.22,y:cy-s0*(.82+seed*.16),w:s0*(.78+seed*.12),h:s0*(.83+seed*.12)}];
+          for (const pk of peaks) {
+            const left={x:pk.x-pk.w*.5,y:cy+size*.22}, right={x:pk.x+pk.w*.5,y:cy+size*.22};
+            const top={x:pk.x,y:pk.y}, shoulder={x:pk.x-pk.w*.12,y:pk.y+pk.h*.42}, shoulderR={x:pk.x+pk.w*.15,y:pk.y+pk.h*.36};
+            ctx.beginPath();ctx.moveTo(left.x,left.y);ctx.lineTo(shoulder.x,shoulder.y);ctx.lineTo(top.x,top.y);ctx.lineTo(shoulderR.x,shoulderR.y);ctx.lineTo(right.x,right.y);ctx.closePath();
+            ctx.fillStyle='#66747a';ctx.fill();
+            ctx.beginPath();ctx.moveTo(left.x,left.y);ctx.lineTo(shoulder.x,shoulder.y);ctx.lineTo(top.x,top.y);ctx.lineTo(pk.x-pk.w*.08,cy+size*.12);ctx.closePath();ctx.fillStyle='#aab4b4';ctx.fill();
+            ctx.beginPath();ctx.moveTo(top.x,top.y);ctx.lineTo(shoulderR.x,shoulderR.y);ctx.lineTo(right.x,right.y);ctx.lineTo(pk.x+pk.w*.05,cy+size*.10);ctx.closePath();ctx.fillStyle='#46545b';ctx.fill();
+            // Snow cap on selected high peaks.
+            if(seed>.28){
+              ctx.beginPath();ctx.moveTo(top.x,top.y);ctx.lineTo(pk.x-pk.w*.16,pk.y+pk.h*.25);ctx.lineTo(pk.x-pk.w*.02,pk.y+pk.h*.19);ctx.lineTo(pk.x+pk.w*.13,pk.y+pk.h*.27);ctx.closePath();ctx.fillStyle='#e7ece8';ctx.fill();
+            }
+            ctx.strokeStyle='rgba(28,39,43,.5)';ctx.lineWidth=Math.max(1,size*.018);ctx.stroke();
+          }
+          // Green/brown foothill facets anchor the mountain to its hex.
+          ctx.beginPath();ctx.moveTo(cx-s0*.48,cy+size*.20);ctx.lineTo(cx-s0*.20,cy+size*.04);ctx.lineTo(cx+s0*.22,cy+size*.08);ctx.lineTo(cx+s0*.48,cy+size*.20);ctx.closePath();
+          ctx.fillStyle='#718b55';ctx.fill();
         }
       }
       ctx.restore();
@@ -601,73 +618,44 @@
   // occlude the lower part of pieces standing on/behind the near edge.
   // This is a shallow cliff, not a tall mountain wall.
   function drawMountainForeground(ctx, state, size) {
-    // Repaint the lower foreground of each mountain massif after units.
-    // The upper peaks stay behind the board; only the near slopes/ridge base
-    // overlap cells and the lower legs of units behind the massif.
-    const obstacles = (state.obstacles || []).filter(o => o.type === 'cliff');
-    if (!obstacles.length) return;
-    const byKey = new Map(obstacles.map(o => [OW.hex.key(o.q,o.r), o]));
-    const seen = new Set();
-    const dirs = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
-    const edgePairs = [[0,1],[1,2],[2,3],[3,4],[4,5],[5,0]];
-    const groups = [];
-    for (const first of obstacles) {
-      const firstKey=OW.hex.key(first.q,first.r);
-      if (seen.has(firstKey)) continue;
-      const group=[], stack=[first]; seen.add(firstKey);
-      while(stack.length) {
-        const o=stack.pop(); group.push(o);
-        for(const [dq,dr] of dirs) {
-          const n=byKey.get(OW.hex.key(o.q+dq,o.r+dr));
-          if(n && !seen.has(OW.hex.key(n.q,n.r))) {
-            seen.add(OW.hex.key(n.q,n.r)); stack.push(n);
-          }
-        }
-      }
-      groups.push(group);
-    }
-    ctx.save();
-    for (const group of groups) {
-      const points=group.map(o=>{const p=OW.hex.pixel(o.q,o.r,OW.C.BASE_HEX);return toScreen(p.x,p.y);});
-      const minX=Math.min(...points.map(p=>p.x))-size*1.1;
-      const maxX=Math.max(...points.map(p=>p.x))+size*1.1;
-      const minY=Math.min(...points.map(p=>p.y))-size*1.1;
-      const maxY=Math.max(...points.map(p=>p.y))+size*1.1;
-      const mountainSprites=R.sprites.mountains || [];
-      const sprite=mountainSprites.length
-        ? mountainSprites[Math.floor(hash2(group[0].q,group[0].r)*mountainSprites.length)]
-        : null;
-      if (sprite && sprite.complete && sprite.naturalWidth) {
-        const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
-        const iw=Math.max(size*2.7,(maxX-minX)+size*1.25);
-        const ih=iw*sprite.naturalHeight/sprite.naturalWidth;
-        const dx=cx-iw/2, dy=cy-ih*.62;
-        // Keep only the near foothills: this is the visual occluder.
-        // It intentionally hides the feet/lower legs, not the whole unit.
-        const cutY=dy+ih*.39;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(dx-size*.10,cutY,iw+size*.20,dy+ih-cutY+size*.16);
-        ctx.clip();
-        ctx.globalAlpha=.98;
-        ctx.drawImage(sprite,dx,dy,iw,ih);
-        ctx.restore();
-      } else {
-        // Fallback: a shallow shaded near-side rock ledge.
-        for(const o of group) {
-          const p=OW.hex.pixel(o.q,o.r,OW.C.BASE_HEX),sp=toScreen(p.x,p.y);
-          const corners=screenHexCorners(sp.x,sp.y,size*.96);
-          for(let d=0;d<6;d++) {
-            const a=corners[d],b=corners[(d+1)%6];
-            if((a.y+b.y)*.5 < sp.y+size*.12) continue;
-            ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
-            ctx.lineTo(b.x,b.y+size*.22);ctx.lineTo(a.x,a.y+size*.22);ctx.closePath();
-            const g=ctx.createLinearGradient(0,a.y,0,a.y+size*.22);
-            g.addColorStop(0,'#7c8585');g.addColorStop(1,'#343f44');
-            ctx.fillStyle=g;ctx.fill();
-          }
-        }
-      }
+    // Repaint only the near-facing foot of each modular mountain after units.
+    // This gives a reliable foreground occlusion while keeping each mountain
+    // inside its own logical hex.
+    const obstacles=(state.obstacles||[]).filter(o=>o.type!=="water");
+    if(!obstacles.length)return;
+    ctx.save();ctx.lineJoin="round";
+    for(const o of obstacles){
+      const p=OW.hex.pixel(o.q,o.r,OW.C.BASE_HEX),sp=toScreen(p.x,p.y);
+      const corners=screenHexCorners(sp.x,sp.y,size*.96);
+      const y=sp.y+size*.12;
+      ctx.beginPath();
+      ctx.moveTo(corners[4].x,corners[4].y);
+      ctx.lineTo(corners[5].x,corners[5].y);
+      ctx.lineTo(corners[0].x,corners[0].y);
+      ctx.lineTo(corners[1].x,corners[1].y);
+      ctx.lineTo(corners[2].x,corners[2].y);
+      ctx.lineTo(corners[3].x,corners[3].y);
+      ctx.closePath();
+      ctx.clip();
+      const g=ctx.createLinearGradient(0,y-size*.04,0,y+size*.42);
+      g.addColorStop(0,"rgba(91,105,107,.02)");
+      g.addColorStop(.35,"rgba(70,83,86,.65)");
+      g.addColorStop(1,"rgba(37,49,54,.96)");
+      ctx.fillStyle=g;
+      ctx.fillRect(sp.x-size, y, size*2, size*.5);
+      // A broken rocky ridge makes the foreground edge less mechanical.
+      ctx.beginPath();
+      ctx.moveTo(sp.x-size*.82,y+size*.10);
+      ctx.lineTo(sp.x-size*.42,y-size*.01);
+      ctx.lineTo(sp.x-size*.12,y+size*.08);
+      ctx.lineTo(sp.x+size*.25,y-size*.03);
+      ctx.lineTo(sp.x+size*.78,y+size*.11);
+      ctx.lineTo(sp.x+size*.78,y+size*.24);
+      ctx.lineTo(sp.x-size*.82,y+size*.24);
+      ctx.closePath();
+      ctx.fillStyle="#59666a";ctx.fill();
+      ctx.restore();
+      ctx.save();
     }
     ctx.restore();
   }
