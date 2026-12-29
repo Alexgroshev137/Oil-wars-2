@@ -262,3 +262,6 @@ html, body, #app, #main, #sidebar, button, .panel {
 #map {
   touch-action: none;
 }
+
+/* 3D viewport owns one-finger pan and two-finger pinch on touch devices. */
+#view canvas { touch-action: none; display: block; width: 100%; height: 100%; }
