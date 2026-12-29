@@ -72,15 +72,16 @@
 
   /* ---------------- Game constants ---------------- */
   OW.C = {
-    MAP_RADIUS: 16,         // large irregular map, about 800 provinces
+    MAP_RADIUS: 18,         // expanded irregular map, about 1,000+ playable land cells
     PLAYER_COUNT: 24,        // 1 human + 23 AI
     START_GOLD: 36,
     NORMAL_INCOME: 1,
     OIL_INCOME: 10,
     TOWER_COST: 15,
+    TOWER_UPKEEP: 1,
     TOWER_DEFENSE: 2,        // same as a spearman; never stacks with garrison
     MAX_ARMY: 4,
-    DOMINATION: 0.5,        // win by holding > 50% of ALL cells
+    DOMINATION: 0.75,        // win by holding at least 75% of playable land
     NEUTRAL_SHARE: 0.16,     // ~16% of map stays neutral at start
     OIL_MIN_DIST: 2,        // denser oil fields
     BASE_HEX: 36,           // base hex size in px (before zoom)
@@ -99,4 +100,18 @@
   const palette = ["#00A650","#E60026","#0066FF","#A000C8","#FF8C00","#00B8D9","#FF1493","#8B4513","#B5D900","#0047AB","#C00050","#6A00FF","#008B72","#FFC400","#667085","#D000A8","#4D8C00","#00A3FF","#8A001A","#5B2C83","#007C91","#B8860B","#374151","#C2410C"];
   const names = ["Вы","Алый престол","Лазурная империя","Фиолетовое королевство","Янтарный союз","Бирюзовая орда","Розовый легион","Каменный дом","Изумрудный край","Северный союз","Багряная марка","Сиреневый двор","Морская держава","Золотая лига","Стальной бастион","Аметистовый трон","Зелёные холмы","Сапфировый берег","Красная корона","Пурпурный союз","Тихая гавань","Солнечное княжество","Серые горы","Медный удел"];
   OW.PLAYERS_DEF = names.slice(0, OW.C.PLAYER_COUNT).map((name, i) => ({ name, color: palette[i], isAI: i !== 0 }));
+  // Faction identity is derived from its permanent color, not its player slot.
+  const factionColorNames = [
+    "Зелёное государство", "Красное государство", "Синее государство", "Фиолетовое государство",
+    "Оранжевое государство", "Бирюзовое государство", "Розовое государство", "Коричневое государство",
+    "Лаймовое государство", "Тёмно-синее государство", "Бордовая держава", "Пурпурное государство",
+    "Изумрудное государство", "Жёлтое государство", "Серое государство", "Малиновое государство",
+    "Оливковое государство", "Голубое государство", "Тёмно-красное государство", "Сливовое государство",
+    "Морское государство", "Золотое государство", "Графитовое государство", "Медное государство"
+  ];
+  OW.factionNameForColor = function (color, fallbackId) {
+    const normalized = String(color || "").toUpperCase();
+    const index = palette.findIndex(c => c.toUpperCase() === normalized);
+    return index >= 0 ? factionColorNames[index] : (names[fallbackId] || "Неизвестное государство");
+  };
 })();

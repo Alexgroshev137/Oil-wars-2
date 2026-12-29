@@ -1,6 +1,24 @@
 /* Oil Wars — UI: panels, overlays, input wiring, boot, PWA registration */
 (function () {
   const OW = globalThis.OW = globalThis.OW || {};
+
+  // Prevent browser/page zoom on iPad and desktop. The map canvas handles its
+  // own pinch and wheel zoom; other UI surfaces remain fixed-size.
+  const blockPageZoom = (event) => {
+    if (event.cancelable) event.preventDefault();
+  };
+  document.addEventListener("gesturestart", blockPageZoom, { passive: false, capture: true });
+  document.addEventListener("gesturechange", blockPageZoom, { passive: false, capture: true });
+  document.addEventListener("gestureend", blockPageZoom, { passive: false, capture: true });
+  // Safari double-tap smart zoom is separate from pinch gestures.
+  // Suppress it globally; the map keeps its own pointer-based pinch zoom.
+  document.addEventListener("dblclick", blockPageZoom, { passive: false, capture: true });
+  document.addEventListener("wheel", (event) => {
+    if (event.ctrlKey || event.metaKey) blockPageZoom(event);
+  }, { passive: false, capture: true });
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && ["+", "=", "-", "_", "0"].includes(event.key)) blockPageZoom(event);
+  }, true);
   const $ = (id) => document.getElementById(id);
   let els = {};
   let updateScheduled = false;
@@ -64,21 +82,38 @@
 
     // Compact economy indicator follows the connected territory containing the selected cell.
     renderMapEconomy(state);
+    renderTitularCulture(state);
     const pc = OW.countProvinces(state, 0);
 
     // players
     const rows = state.players.slice().sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : (b.provinces || 0) - (a.provinces || 0)));
     els.playersList.innerHTML = rows.map((p) => {
       const prov = OW.countProvinces(state, p.id);
+      let economicPower = 0, titularCulture = 0, culturalProvinces = 0;
+      for (const k of state.cellList) {
+        const c = state.cells[k];
+        if (c.owner !== p.id) continue;
+        economicPower += OW.provinceIncome(c); // gross income from ordinary + oil provinces
+        if (!c.oil) {
+          titularCulture += OW.cultureShare(c, p.id) * 100;
+          culturalProvinces++;
+        }
+      }
+      const culturePct = culturalProvinces ? Math.round(titularCulture / culturalProvinces) : null;
+      const mapPct = state.cellList.length ? (prov.total / state.cellList.length * 100) : 0;
       const status = p.alive ? (p.isAI ? "🤖" : "🧑") : "💀 уничтожена";
       const cls = p.alive ? "" : "dead";
-      return '<div class="prow ' + cls + '">' +
+      return '<div class="prow ' + cls + '" data-player-id="' + p.id + '" role="button" tabindex="0" aria-label="Переместить карту к державе ' + esc(p.name) + '">' +
         '<span class="dot" style="background:' + p.color + '"></span>' +
         '<span class="pname">' + esc(p.name) + (p.id === 0 ? " (вы)" : "") + "</span>" +
-        '<span class="pstat">' + p.gold + "🪙</span>" +
-        '<span class="pstat">' + prov.total + "🗺" + (prov.oil ? " 🛢" + prov.oil : "") + "</span>" +
-        '<span class="pstat">⚔' + prov.armyPower + "</span>" +
-        '<span class="pstat">' + status + "</span></div>";
+        '<span class="pstat">' + Math.floor(p.gold + 1e-7) + "🪙</span>" +
+        '<span class="pstat pstatus">' + status + "</span>" +
+        '<div class="pmetrics"><span>Мощь <b>+' + Math.round(economicPower) + '</b></span>' +
+        '<span>Пров. <b>' + prov.total + (prov.oil ? ' · 🛢' + prov.oil : '') + '</b></span>' +
+        '<span>Титульная культура <b>' + (culturePct == null ? '—' : culturePct + '%') + '</b></span>' +
+        '<span>Карта <b>' + mapPct.toFixed(1).replace('.', ',') + '%</b></span>' +
+        '<span>Армия <b>⚔' + prov.armyPower + '</b></span></div>' +
+        '</div>';
     }).join("");
 
     // goals
@@ -86,8 +121,8 @@
     const mine = pc.total;
     const pct = ((mine / total) * 100).toFixed(1);
     els.goalsProgress.innerHTML =
-      'Ваши провинции: <b>' + mine + " / " + total + " (" + pct + "%)</b> — победа при &gt;50% карты<br>" +
-      'Соперники живы: <b>' + state.players.slice(1).filter((p) => p.alive).length + " / 7</b> — победа при уничтожении всех";
+      'Ваши провинции: <b>' + mine + " / " + total + " (" + pct + "%)</b> — победа при ≥75% карты<br>" +
+      'Соперники живы: <b>' + state.players.slice(1).filter((p) => p.alive).length + " / 23</b> — победа при уничтожении всех";
 
     renderProvince(state);
     renderHover(state);
@@ -100,6 +135,18 @@
     if (els.undo) els.undo.disabled = state.phase !== "player" || !state.undoHistory || state.undoHistory.length === 0;
 
     // game over overlay
+    if (state.phase === "over" && state.endReason === "domination-prompt" && !state.dominationPromptAsked) {
+      state.dominationPromptAsked = true;
+      OW.save(state);
+      const keepPlaying = window.confirm("Вы контролируете не менее 75% карты. Хотите продолжить играть?\n\nОК — продолжить завоевание. Отмена — завершить партию победой.");
+      if (keepPlaying) {
+        state.dominationContinued = true;
+        state.phase = "player"; state.winner = null; state.endReason = null;
+        markRecentGame(); OW.save(state); update(state); return;
+      }
+      state.endReason = "domination";
+      OW.save(state);
+    }
     if (state.phase === "over" && overShownFor !== state.seed + ":" + state.round) {
       overShownFor = state.seed + ":" + state.round;
       showOver(state);
@@ -107,24 +154,41 @@
     if (OW.render && OW.render.redraw) OW.render.redraw();
   }
 
-  function renderMapEconomy(state) {
+  function selectedPlayerComponent(state, pid) {
     OW.syncEconomies(state);
-    let key = state.selected && state.cells[state.selected] && state.cells[state.selected].owner === 0 ? state.selected : null;
-    if (!key) key = state.cellList.find(k => state.cells[k].owner === 0) || null;
-    const goldEl = els.mapEcoGold, netEl = els.mapEcoNet;
-    if (!key) { goldEl.textContent = "0 🪙"; netEl.textContent = "нет территории"; netEl.className = ""; return; }
+    let key = state.selected && state.cells[state.selected] && state.cells[state.selected].owner === pid ? state.selected : null;
+    if (!key) key = state.cellList.find(k => state.cells[k].owner === pid) || null;
+    if (!key) return null;
     const anchor = state.economyMap[key];
-    let income = 0, upkeep = 0;
-    for (const k of state.cellList) {
-      const c = state.cells[k];
-      if (c.owner !== 0 || state.economyMap[k] !== anchor) continue;
-      income += c.oil ? OW.C.OIL_INCOME : OW.C.NORMAL_INCOME;
-      upkeep += (c.army ? OW.UNITS[c.army.str].upkeep : 0) + (c.tower ? 1 : 0);
-    }
-    const balance = income - upkeep;
-    goldEl.textContent = OW.goldAt(state, 0, key).toFixed(0) + " 🪙";
-    netEl.textContent = (balance >= 0 ? "+" : "") + balance + " 🪙/ход";
-    netEl.className = balance >= 0 ? "pos" : "neg";
+    const forecast = OW.economyForecast(state, pid);
+    return { key, anchor, component: forecast.components.find(e => e.anchor === anchor) || null };
+  }
+
+  function renderTitularCulture(state) {
+    const el = els.titularCulture;
+    if (!el) return;
+    const selected = selectedPlayerComponent(state, 0);
+    const component = selected && selected.component;
+    const pct = component && component.normal ? Math.round(component.titularShare / component.normal * 100) : null;
+    el.textContent = "👍 " + (pct == null ? "—" : pct + "%");
+    el.title = "Уровень титульной культуры выбранной связной части: средняя доля вашей культуры в обычных провинциях этой части (нефть не учитывается)";
+  }
+
+  function renderMapEconomy(state) {
+    const selected = selectedPlayerComponent(state, 0);
+    const goldEl = els.mapEcoGold, netEl = els.mapEcoNet;
+    if (!selected) { goldEl.textContent = "0 🪙"; netEl.textContent = "нет территории"; netEl.className = ""; return; }
+    const key = selected.key;
+    const component = selected.component;
+    // Keep treasury, forecast and culture tied to the exact same component.
+    goldEl.textContent = Math.floor(OW.goldAt(state, 0, key) + 1e-7) + " 🪙";
+    // Show whole coins and reconcile the displayed change with the next
+    // displayed treasury balance exactly.
+    // Show the real operating result (income minus upkeep), even when an
+    // unaffordable army will be dissolved before the next turn begins.
+    const shownDelta = component ? component.delta : 0;
+    netEl.textContent = (shownDelta >= 0 ? "+" : "") + shownDelta;
+    netEl.className = shownDelta >= 0 ? "pos" : "neg";
   }
 
   function renderProvince(state) {
@@ -137,22 +201,27 @@
     }
     const c = state.cells[key];
     const owner = c.owner >= 0 ? state.players[c.owner] : null;
-    const def = OW.defenseOf(state, key);
+    const selectedArmy = state.selected && state.cells[state.selected] && state.cells[state.selected].army;
+    const def = OW.defenseOf(state, key, 0, selectedArmy ? selectedArmy.str : 0);
     let content;
-    if (c.tower) content = '🗼 <b>Оборонительная башня</b> (защищает соседние ваши провинции: сила ' + OW.C.TOWER_DEFENSE + ', содержание 1 🪙/раунд)';
+    const isCapital = (state.capitals || []).some(x => x.owner === c.owner && x.key === key);
+    if (isCapital) content = '🏰 <b>Столица</b> (собственная оборона: сила 1)';
+    else if (c.tower) content = '🗼 <b>Оборонительная башня</b> (защищает соседние ваши провинции: сила ' + OW.C.TOWER_DEFENSE + ', базовое содержание 1 🪙/раунд; с культурным коэффициентом — ' + OW.militaryCostAt(state, c.owner, c.key, OW.C.TOWER_UPKEEP) + ' 🪙)';
     else if (c.army) content = '⚔ <b>' + OW.UNITS[c.army.str].name + "</b> — сила " + c.army.str + (c.army.moved ? " (уже ходила)" : "");
     else content = "Пусто";
     body.innerHTML =
       '<div class="prow2"><span>Координаты</span><b>гекс (' + c.q + "; " + c.r + ")</b></div>" +
       '<div class="prow2"><span>Владелец</span><b>' + (owner ? '<span class="dot" style="background:' + owner.color + '"></span>' + esc(owner.name) : "Нейтральная территория") + "</b></div>" +
-      '<div class="prow2"><span>Тип</span><b>' + (c.oil ? "🛢 Нефтяная провинция — доход " + OW.C.OIL_INCOME + " 🪙/раунд" : "Обычная провинция — доход " + OW.C.NORMAL_INCOME + " 🪙/раунд") + "</b></div>" +
+      '<div class="prow2"><span>Тип</span><b>' + (c.oil ? "🛢 Нефтяная провинция" : "Обычная провинция") + "</b></div>" +
+      '<div class="prow2"><span>Фактический доход владельца</span><b>' + Number(c.owner >= 0 ? OW.provinceIncome(c) : 0).toFixed(2).replace('.', ',') + ' 🪙/ход</b></div>' +
       '<div class="prow2"><span>Содержимое</span><b>' + content + "</b></div>" +
+      (c.oil ? '<div class="prow2"><span>Культура</span><b>Не применяется — нефтяная провинция</b></div>' : '<div class="culture-info"><b>Культурный состав</b>' + Object.entries(OW.ensureCulture(c) || {}).sort((a,b)=>b[1]-a[1]).map(([id,value]) => '<div class="prow2"><span><i class="dot" style="background:' + (state.players[Number(id)] ? state.players[Number(id)].color : '#999') + '"></i>' + esc(state.players[Number(id)] ? state.players[Number(id)].name : 'Неизвестная культура') + '</span><b>' + Number(value).toFixed(1).replace('.', ',') + '%</b></div>').join('') + '</div>') +
       '<div class="prow2"><span>Оборона</span><b>' + def + "</b></div>" +
-      (owner && owner.id === 0 ? '<div class="prow2"><span>Казна этой связной территории</span><b>' + OW.goldAt(state, 0, key).toFixed(1) + ' 🪙</b></div>' : '');
+      (owner && owner.id === 0 ? '<div class="prow2"><span>Казна этой связной территории</span><b>' + Math.floor(OW.goldAt(state, 0, key) + 1e-7) + ' 🪙</b></div>' : '');
 
     if (owner && owner.id === 0 && state.phase === "player") {
       let hintHtml = "";
-      if (c.tower) hintHtml = '<p class="muted">На башне нельзя размещать войска. Башня не приносит дохода; содержание — 1 🪙/раунд.</p>';
+      if (c.tower) hintHtml = '<p class="muted">На башне нельзя размещать войска. Башня не приносит дохода; базовое содержание — 1 🪙/раунд до культурного коэффициента.</p>';
       else if (c.army && !c.army.moved) hintHtml = '<p class="muted">Выберите армию и нажмите на доступную клетку для перемещения или атаки. Для найма используйте панель над картой.</p>';
       if (hintHtml) { const p = document.createElement("p"); p.className = "muted"; p.innerHTML = hintHtml; act.appendChild(p); }
     }
@@ -213,13 +282,13 @@
     els.overTitle.className = win ? "win" : "lose";
     const pc = OW.countProvinces(state, 0);
     const reason = state.endReason === "domination"
-      ? "Вы контролируете больше половины карты."
+      ? "Вы контролируете не менее 75% карты. Вы победили."
       : state.endReason === "elimination"
         ? "Все соперники уничтожены."
         : "Вы потеряли все свои провинции.";
     els.overText.textContent = reason;
     els.overStats.innerHTML =
-      "Раундов: <b>" + state.round + "</b> · Ваши провинции: <b>" + pc.total + "</b> (нефтяных: <b>" + pc.oil + "</b>) · Золото: <b>" + state.players[0].gold + "</b>";
+      "Раундов: <b>" + state.round + "</b> · Ваши провинции: <b>" + pc.total + "</b> (нефтяных: <b>" + pc.oil + "</b>) · Золото: <b>" + Math.floor(state.players[0].gold + 1e-7) + "</b>";
     els.overOverlay.classList.add("show");
   }
 
@@ -285,7 +354,7 @@
       endTurn: $("btn-end-turn"), undo: $("btn-undo"), newGame: $("btn-new"),
       deployToolbar: $("deploy-toolbar"), nextUnit: $("next-unit"),
       deployUnit: $("deploy-unit"), deployUnitImg: $("deploy-unit-img"), deployUnitName: $("deploy-unit-cost"), deployTower: $("deploy-tower"), deployTowerCost: $("deploy-tower-cost"),
-      mapEcoGold: $("map-eco-gold"), mapEcoNet: $("map-eco-net"),
+      mapEcoGold: $("map-eco-gold"), mapEcoNet: $("map-eco-net"), titularCulture: $("titular-culture"),
       provBody: $("prov-body"), provActions: $("prov-actions"), provHover: $("prov-hover"),
       playersList: $("players-list"), goalsProgress: $("goals-progress"), logList: $("log-list"),
       startOverlay: $("start-overlay"), btnContinue: $("btn-continue"), btnNewGame: $("btn-new-game"),
@@ -293,16 +362,67 @@
       overStats: $("over-stats"), btnAgain: $("btn-again"),
     };
 
+    function focusPlayer(playerId) {
+      const s = OW.state;
+      if (!s) return;
+      const owned = s.cellList.map(k => s.cells[k]).filter(c => c && c.owner === playerId);
+      if (!owned.length) { toast("У этой державы больше нет провинций"); return; }
+      // Focus the visual center of the empire, then choose its nearest actual province.
+      const center = owned.reduce((a,c) => ({q:a.q+c.q, r:a.r+c.r}), {q:0,r:0});
+      center.q /= owned.length; center.r /= owned.length;
+      let target = owned[0], best = Infinity;
+      for (const c of owned) {
+        const d = OW.hex.dist(c.q, c.r, center.q, center.r);
+        if (d < best) { best = d; target = c; }
+      }
+      OW.render.focusCell(target.key);
+      toast("Карта перемещена к державе: " + s.players[playerId].name, 1400);
+    }
+    els.playersList.addEventListener("click", (event) => {
+      const row = event.target.closest(".prow[data-player-id]");
+      if (row) focusPlayer(Number(row.dataset.playerId));
+    });
+    els.playersList.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const row = event.target.closest(".prow[data-player-id]");
+      if (row) { event.preventDefault(); focusPlayer(Number(row.dataset.playerId)); }
+    });
+
     const unitFiles = {1:"peasant.png",2:"spearman.png",3:"knight.png",4:"paladin.png"};
     const unitNames = {1:"Крестьянин",2:"Копейщик",3:"Рыцарь",4:"Паладин"};
-    const unitCosts = {1:10,2:20,3:30,4:40};
+    function pricingKey() {
+      const state = OW.state;
+      if (!state) return null;
+      const selected = state.selected && state.cells[state.selected];
+      if (selected && selected.owner === 0) return state.selected;
+      if (selected) {
+        const adjacent = OW.neighbors(state, state.selected).find(k => state.cells[k].owner === 0);
+        if (adjacent) return adjacent;
+      }
+      return state.cellList.find(k => state.cells[k].owner === 0) || null;
+    }
+    function clearDeployMode(state) {
+      deployMode = null;
+      deployStrength = 1;
+      if (state) state.deployMode = null;
+      if (OW.render && OW.render.deployCache) {
+        OW.render.deployCache.state = null;
+        OW.render.deployCache.mode = null;
+        OW.render.deployCache.targets = [];
+      }
+      refreshDeployControl();
+    }
     function refreshDeployControl() {
       els.deployUnitImg.src = "./" + unitFiles[deployStrength];
       els.deployUnitImg.alt = unitNames[deployStrength];
-      els.deployUnitName.textContent = unitCosts[deployStrength] + " 🪙";
+      const state = OW.state, key = pricingKey();
+      const unitBase = OW.costToLevel(deployStrength);
+      const unitCost = state && key ? OW.recruitmentCostAt(state, 0, key, unitBase) : unitBase;
+      const towerCost = state && key ? OW.towerCostAt(state, 0, key) : OW.C.TOWER_COST;
+      els.deployUnitName.textContent = unitCost + " 🪙";
       els.deployUnit.classList.toggle("active", deployMode !== null && deployMode !== "tower");
       els.deployTower.classList.toggle("active", deployMode === "tower");
-      if (els.deployTowerCost) els.deployTowerCost.textContent = OW.C.TOWER_COST + " 🪙";
+      if (els.deployTowerCost) els.deployTowerCost.textContent = towerCost + " 🪙";
     }
     els.nextUnit.addEventListener("click", () => {
       const s = OW.state;
@@ -351,10 +471,7 @@
         if (!key) {
           // Tapping empty map space cancels either placement mode.
           if (deployMode !== null) {
-            deployMode = null;
-            deployStrength = 1;
-            s.deployMode = null;
-            refreshDeployControl();
+            clearDeployMode(s);
           }
           s.selected = null;
           s.hover = null;
@@ -370,12 +487,14 @@
           // Placement is a one-shot interaction for BOTH hiring and towers.
           // Any province tap consumes the placement attempt, even if invalid,
           // so the player can never become trapped in a placement menu.
-          deployMode = null;
-          deployStrength = 1;
-          s.deployMode = null;
+          clearDeployMode(s);
           s.selected = key;
-          refreshDeployControl();
           update(s);
+          // iOS can deliver pointer-capture release before the canvas has
+          // painted the new state. Queue a fresh paint after layout settles.
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (OW.state === s && OW.render && OW.render.redraw) OW.render.redraw();
+          }));
           return;
         }
         const sel = s.selected ? s.cells[s.selected] : null;
@@ -397,6 +516,7 @@
           return;
         }
         s.selected = key;
+        refreshDeployControl();
         update(s);
       },
       onCellHover(key) {
@@ -458,7 +578,7 @@
     // PWA service worker
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=3.17", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+        navigator.serviceWorker.register("./sw.js?v=1.6.11", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
       });
     }
 
