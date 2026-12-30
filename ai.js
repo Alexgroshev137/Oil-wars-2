@@ -217,7 +217,7 @@
       if (c.army) {
         if (c.army.str >= OW.C.MAX_ARMY || !isSafe(c)) continue;
         const next = c.army.str + 1;
-        const cost = OW.recruitmentCostAt(state, pid, c.key, OW.costToLevel(next));
+        const cost = OW.recruitmentCostAt(state, pid, c.key, OW.costToLevel(1));
         const upkeepDelta = (armyUpkeep(next) - armyUpkeep(c.army.str)) * OW.cultureCostMultiplier(state, pid, c.key);
         const nearbyThreat = OW.neighbors(state, c.key).some((nk) => {
           const enemy = state.cells[nk];

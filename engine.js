@@ -211,6 +211,7 @@
      proportionally to economic power when a component is cut off, and merged when
      components reconnect. */
   const synced = new WeakMap(); // пропускаем пересчёт, если карта не изменилась
+  const money = v => Math.max(0, Math.round((Number(v) || 0) * 1e6) / 1e6);
   OW.syncEconomies = function (state) {
     let sig = String(state.round);
     for (const k of state.cellList) { const c = state.cells[k]; sig += (c.tower ? 't' : ',') + c.owner; }
@@ -267,25 +268,22 @@
           const base = Math.floor(exact);
           return { comp, base, remainder: exact - base };
         });
-        let left = amount - shares.reduce((sum,x) => sum + x.base, 0);
-        shares.sort((a,b) => b.remainder - a.remainder || String(a.comp.anchor).localeCompare(String(b.comp.anchor)));
-        for (let i = 0; i < shares.length && left > 0; i++, left--) shares[i].base++;
-        for (const x of shares) componentBalances.set(x.comp.anchor, componentBalances.get(x.comp.anchor) + x.base);
+        for (const x of shares) componentBalances.set(x.comp.anchor, componentBalances.get(x.comp.anchor) + x.base + x.remainder);
       };
       for (const [oldId, destinationAnchors] of destinationsByOld.entries()) {
         const raw = oldFunds[pid + ':' + oldId];
         if (raw == null || !Number.isFinite(Number(raw))) continue;
         matchedOldBalance = true;
-        const amount = Math.max(0, Math.floor(Number(raw) + 1e-9));
+        const amount = money(raw);
         const targets = components.filter(c => destinationAnchors.has(c.anchor));
         if (targets.length) allocateWholeCoins(amount, targets);
       }
       if (!matchedOldBalance) {
         const fallback = Number(player.gold);
-        const seed = Number.isFinite(fallback) && fallback > 0 ? Math.max(0, Math.floor(fallback + 1e-9)) : 0;
+        const seed = Number.isFinite(fallback) && fallback > 0 ? money(fallback) : 0;
         allocateWholeCoins(seed, components);
       }
-      for (const comp of components) newFunds[pid + ':' + comp.anchor] = Math.max(0, Math.floor(componentBalances.get(comp.anchor) || 0));
+      for (const comp of components) newFunds[pid + ':' + comp.anchor] = money(componentBalances.get(comp.anchor));
       player.gold = components.reduce((sum,c) => sum + newFunds[pid + ':' + c.anchor], 0);
     }
     state.economyMap = newMap;
@@ -527,7 +525,7 @@
   OW.changeGoldAt = function(state, pid, key, delta) {
     OW.syncEconomies(state);
     const anchor = state.economyMap[key]; if (!anchor) return;
-    const id = pid + ':' + anchor; const current = Number(state.economies[id]); state.economies[id] = Math.max(0, Math.floor((Number.isFinite(current) ? current : 0) + Math.round(delta) + 1e-9));
+    const id = pid + ':' + anchor; const current = Number(state.economies[id]); state.economies[id] = money((Number.isFinite(current) ? current : 0) + delta);
     state.players[pid].gold = Object.keys(state.economies).filter(k => k.startsWith(pid + ':')).reduce((v,k) => v + state.economies[k], 0);
   };
 
@@ -761,7 +759,7 @@
     const p = state.players[pid];
     if (c.army) {
       if (c.army.str >= C().MAX_ARMY) return { ok: false, msg: "Армия уже максимального уровня (Рыцарь, сила 4)" };
-      const cost = OW.recruitmentCostAt(state, pid, key, OW.costToLevel(c.army.str + 1));
+      const cost = OW.recruitmentCostAt(state, pid, key, OW.costToLevel(1));
       if (!OW.canAffordAt(state, pid, key, cost)) return { ok: false, msg: "В казне этой территории недостаточно золота: нужно " + cost + " 🪙" };
       recordUndo(state);
       OW.changeGoldAt(state, pid, key, -cost);
@@ -965,7 +963,6 @@
       if (c.oil) { components[id].income += C().OIL_INCOME; components[id].oil++; }
       else { const share = projectAssimilation ? OW.projectedCultureShare(c) : OW.cultureShare(c, pid); components[id].income += C().NORMAL_INCOME * share; components[id].normal++; components[id].titularShare += share; }
     }
-    const towardZero = value => value < 0 ? Math.ceil(value + 1e-9) : Math.floor(value + 1e-9);
     const rows = Object.values(components).map(e => {
       e.cultureMultiplier = e.normal ? 1 + (1 - e.titularShare / e.normal) : 1;
       let towerBase = 0, armyBase = 0;
@@ -977,7 +974,7 @@
       e.towerCost = towerBase * e.cultureMultiplier;
       e.armyCost = armyBase * e.cultureMultiplier;
       e.upkeep = e.towerCost + e.armyCost;
-      e.currentGold = Math.max(0, Math.floor(Number(state.economies[e.id]) || 0));
+      e.currentGold = money(state.economies[e.id]);
       // Solvency uses the treasury plus this round's actual territory income,
       // compared with the FULL upkeep of the current army and towers. Crucially,
       // it is evaluated before any savings from dissolving the army are applied:
@@ -988,9 +985,12 @@
       e.requiredUpkeep = e.towerCost + e.armyCost;
       e.canMaintainArmy = armyBase <= 0 || e.availableForUpkeep + 1e-9 >= e.requiredUpkeep;
       e.effectiveUpkeep = e.canMaintainArmy ? e.upkeep : e.towerCost;
-      e.operatingDelta = towardZero(e.income - e.effectiveUpkeep);
-      e.resultingGold = Math.max(0, e.currentGold + e.operatingDelta);
-      e.delta = e.resultingGold - e.currentGold;
+      // Прогноз: доход минус содержание ВСЕХ юнитов и башен, даже если армия
+      // не переживёт расчёт. Считается в целых монетах, которые видит игрок.
+      const shown = v => Math.floor(v + 1e-6);
+      e.operatingDelta = shown(e.currentGold + e.income - e.requiredUpkeep) - shown(e.currentGold);
+      e.resultingGold = e.canMaintainArmy ? money(e.currentGold + e.income - e.effectiveUpkeep) : 0;
+      e.delta = e.operatingDelta;
       e.deficit = Math.max(0, e.requiredUpkeep - e.currentGold);
       return e;
     });
