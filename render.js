@@ -634,8 +634,7 @@
     const ctx = R.ctx;
     const state = OW.state;
     ctx.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, R.W, R.H);
+    OW.magic.sea(ctx, R.W, R.H, R.view);
     if (!state) return;
     if (!state.deployMode) { R.deployCache.state = state; R.deployCache.mode = null; R.deployCache.targets = []; }
     const s = OW.C.BASE_HEX * R.view.scale;
@@ -721,7 +720,7 @@
       if (c.oil) drawDerrick(ctx, sp.x, sp.y, s, owner ? owner.color : null);
       if (c.tower && owner) drawTower(ctx, sp.x, sp.y, s, owner.color);
       if (owner && (state.capitals || []).some(cap => cap.owner === c.owner && cap.key === k)) drawCapital(ctx, sp.x, sp.y+s*.02, s, owner.color);
-      if (c.army && state.players[c.army.owner]) drawArmy(ctx, sp.x, sp.y, s, c.army, state.players[c.army.owner].color, t);
+      if (c.army && state.players[c.army.owner]) { const w = OW.magic.walk(k, sp, toScreen, s); drawArmy(ctx, w.x, w.y, s, c.army, state.players[c.army.owner].color, t); }
     }
 
 
@@ -836,6 +835,9 @@
       ctx.stroke();
     }
 
+    OW.magic.light(ctx, R.W, R.H);
+    if (OW.RT) OW.RT.draw(ctx, toScreen, s);
+
     // selection pulse
     if (sel) {
       const p = OW.hex.pixel(sel.q, sel.r, OW.C.BASE_HEX);
@@ -865,7 +867,8 @@
     requestAnimationFrame((t) => {
       drawPending = false;
       draw(t || 0);
-      if (hasReadyPlayerUnits() && animationTimer === null) {
+      if (OW.magic.busy()) setTimeout(requestDraw, 50);
+      else if (hasReadyPlayerUnits() && animationTimer === null) {
         animationTimer = setTimeout(() => { animationTimer = null; requestDraw(); }, 1000 / 15);
       }
     });
