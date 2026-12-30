@@ -149,10 +149,17 @@
   };
 
   OW.cell = (state, key) => state.cells[key];
+  const nbCache = new WeakMap(); // соседи не меняются за партию — считаем один раз
   OW.neighbors = function (state, key) {
-    const [q, r] = OW.hex.parseKey(key);
-    const out = [];
-    for (const n of OW.hex.neighbors(q, r)) if (state.cells[n.key]) out.push(n.key);
+    let map = nbCache.get(state.cells);
+    if (!map) nbCache.set(state.cells, map = new Map());
+    let out = map.get(key);
+    if (!out) {
+      const [q, r] = OW.hex.parseKey(key);
+      out = [];
+      for (const n of OW.hex.neighbors(q, r)) if (state.cells[n.key]) out.push(n.key);
+      map.set(key, out);
+    }
     return out;
   };
   OW.adjacent = function (state, a, b) {
@@ -203,7 +210,12 @@
   /* Connected territories each have an independent treasury. Balances are split
      proportionally to economic power when a component is cut off, and merged when
      components reconnect. */
+  const synced = new WeakMap(); // пропускаем пересчёт, если карта не изменилась
   OW.syncEconomies = function (state) {
+    let sig = String(state.round);
+    for (const k of state.cellList) { const c = state.cells[k]; sig += (c.tower ? 't' : ',') + c.owner; }
+    const last = synced.get(state);
+    if (last && last.sig === sig && last.map === state.economyMap && last.funds === state.economies) return;
     // Migrate old 3.18 saves: original owner culture is the best available baseline.
     for (const k of state.cellList) OW.ensureCulture(state.cells[k]);
     const oldMap = state.economyMap && typeof state.economyMap === "object" ? state.economyMap : {};
@@ -279,6 +291,8 @@
     state.economyMap = newMap;
     state.economies = newFunds;
     reconcileCapitals(state, oldMap, oldCaps);
+    // подпись не запоминаем, если пересчёт изменил состав столиц: следующий вызов это учтёт
+    synced.set(state, { sig, map: newMap, funds: newFunds });
     state._logisticsDistanceCache = {};
     state._recruitLogisticsCache = {};
     state._cultureCostCache = {};
@@ -818,6 +832,7 @@
       }
     } else {
       const defOwner = c.owner;
+      const paladinDuel = OW.isPaladinDuel(strength, c, pid);
       const hadArmy = !!c.army, hadTower = !!c.tower;
       const oldName = defOwner >= 0 ? state.players[defOwner].name : "нейтралов";
       c.owner = pid;

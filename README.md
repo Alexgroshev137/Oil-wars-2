@@ -1,4 +1,7 @@
-# Oil Wars 3 — v1.10.15
+# Oil Wars 3 — v1.10.22
+
+- Новая отрисовка природы, усиленный ИИ, исправлен найм в атаку.
+
 
 ## Visual prototype: pseudo-isometric terrain relief
 - Added 2.5D extruded side faces along exposed edges of mountain obstacle groups.
